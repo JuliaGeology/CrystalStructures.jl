@@ -2,7 +2,7 @@
 # `trim` is `juliac --trim=safe` (Julia 1.12 or later), `static` StaticRuntime.jl (Julia 1.14 or later).
 using Pkg
 mode = ARGS[1]; mode in ("trim", "static") || error("trim or static?")
-root = dirname(dirname(@__DIR__)); script = joinpath(@__DIR__, "summary.jl"); file = joinpath(root, "test", "data", "spinel.cif"); dir = mktempdir(); env = joinpath(dir, "env")
+root = dirname(dirname(@__DIR__)); script = joinpath(@__DIR__, "summary.jl"); file = joinpath(root, "data", "spinel.cif"); dir = mktempdir(); env = joinpath(dir, "env")
 Pkg.activate(env); Pkg.develop(path=root); Pkg.add(mode == "trim" ? "JuliaC" : "StaticRuntime")
 julia = `$(Base.julia_cmd()) --startup-file=no --project=$env`
 expected = read(`$julia $script $file`, String)

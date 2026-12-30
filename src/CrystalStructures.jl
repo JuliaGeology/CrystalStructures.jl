@@ -1,21 +1,34 @@
 """
 Structures of crystals: types, reading structure files, planes, and what is needed to draw them.
 
-The package itself needs only StaticArrays, keeps to types known when it is compiled and does nothing when it is loaded, so that programs which use it can be compiled with `juliac --trim` or StaticRuntime.jl. Drawing (Makie, Plots) and AtomsBase are extensions.
+The package itself needs only StaticArrays and standard libraries, keeps to types known when it is compiled and does nothing when it is loaded, so that programs which use it can be compiled with `juliac --trim` or StaticRuntime.jl. Drawing (Makie, Plots) and AtomsBase are extensions.
 """
 module CrystalStructures
 
-using LinearAlgebra, StaticArrays
+using LinearAlgebra, Random, StaticArrays
 
-export Species, Site, SymOp, Crystal, symbol, atomic_number, atomic_mass, main_species, volume, density, composition, cell_parameters
-export CIFBlock, read_cif, parse_cif, read_crystal, parse_crystal
-export reciprocal, plane_normal, plane_spacing, equivalent_planes, point_group
-export Contact, contacts, Drawing, Polyhedron, drawing, crystalplot, crystalplot!
+export AbstractStructure, AbstractCrystal, Crystal, Site, Species, SymOp, lattice, sites, symmetry, reference, doi, symbol, atomic_number, atomic_mass, main_species
+export volume, density, composition, cell_parameters, point_group
+export Miller, Plane, Direction, cartesian, spacing, equivalents
+export rotation, solid_solution, Mixture
+export Region, Convex, Ball, form, Piece, Atom, atoms, natoms
+export Slab, area, terminations, Aggregate, Clash, clashes, voronoi
+export minerals
+export FileFormat, CIF, POSCAR, XYZ, read_crystal, parse_crystal, write_crystal, CIFBlock, read_cif, parse_cif
+export ContactRule, RadiusRule, DistanceRule, Contact, contacts, Drawing, Polyhedron, drawing, crystalplot, crystalplot!
 
 include("elements.jl")
 include("types.jl")
-include("cif.jl")
-include("planes.jl")
+include("miller.jl")
+include("algebra.jl")
+include("solution.jl")
+include("random.jl")
+include("region.jl")
+include("slab.jl")
+include("aggregate.jl")
+include("formats.jl")
+include("xyz.jl")
+include("library.jl")
 include("drawing.jl")
 
 end

@@ -1,19 +1,22 @@
 module MakieExt
 
 using CrystalStructures, Makie
-using CrystalStructures: radius, site_color
+using CrystalStructures: radius, site_color, title
 using Makie.GeometryBasics: GLTriangleFace
 import CrystalStructures: crystalplot, crystalplot!
 
-function crystalplot(c::Crystal; figure=(;), axis=(;), kw...)
-    f = Figure(; figure...); ax = Axis3(f[1, 1]; aspect=:data, title=c.name, viewmode=:fit, axis...)
+block(::AbstractCrystal) = (; polyhedra=true, complete=true)
+block(::AbstractStructure) = (; polyhedra=false, complete=false)
+
+function crystalplot(c::AbstractStructure; figure=(;), axis=(;), kw...)
+    f = Figure(; figure...); ax = Axis3(f[1, 1]; aspect=:data, title=title(c), viewmode=:fit, axis...)
     hidedecorations!(ax); hidespines!(ax)
     crystalplot!(ax, c; kw...)
     f
 end
 
-function crystalplot!(ax, c::Crystal; cells=(1, 1, 1), bonds=true, polyhedra=true, edges=true, complete=true, tolerance=1.15, atomscale=0.35)
-    d = drawing(c; cells, complete, tolerance, polyhedra); at = Point3f.(d.positions); color = [RGBf(site_color(c.sites[i])...) for i in d.sites]
+function crystalplot!(ax, c::AbstractStructure; bonds=true, edges=true, atomscale=0.35, kw...)        # the others are for `drawing`
+    d = drawing(c; block(c)..., kw...); S = sites(c); at = Point3f.(d.positions); color = [RGBf(site_color(S[i])...) for i in d.sites]
     if !isempty(d.polyhedra)
         points = Point3f[]; faces = GLTriangleFace[]; shade = RGBAf[]
         for p in d.polyhedra, f in p.faces
@@ -26,8 +29,8 @@ function crystalplot!(ax, c::Crystal; cells=(1, 1, 1), bonds=true, polyhedra=tru
     if bonds && !isempty(d.bonds)          # each half in the colour of its atom
         linesegments!(ax, [q for (i, j) in d.bonds for q in (at[i], (at[i] + at[j]) / 2, (at[i] + at[j]) / 2, at[j])]; color=[color[k] for (i, j) in d.bonds for k in (i, i, j, j)], linewidth=4)
     end
-    edges && linesegments!(ax, [Point3f(q) for e in d.edges for q in e]; color=:gray40, linewidth=1)
-    meshscatter!(ax, at; color, markersize=[Float32(atomscale * radius(c.sites[i])) for i in d.sites])
+    edges && !isempty(d.edges) && linesegments!(ax, [Point3f(q) for e in d.edges for q in e]; color=:gray40, linewidth=1)
+    meshscatter!(ax, at; color, markersize=[Float32(atomscale * radius(S[i])) for i in d.sites])
     ax
 end
 

@@ -1,0 +1,46 @@
+const LIBRARY_FOLDER = joinpath(dirname(@__DIR__), "data")
+include_dependency(LIBRARY_FOLDER)
+include_dependency(joinpath(LIBRARY_FOLDER, "doi.tsv"))
+
+const MINERALS = sort!([Symbol(f[1:end-4]) for f in readdir(LIBRARY_FOLDER) if endswith(f, ".cif")])
+# the doi of papers whose files do not give one
+const LIBRARY_DOI = Dict{Symbol,String}(Symbol(w[1]) => String(w[2]) for w in split.(filter(l -> !startswith(l, '#'), readlines(joinpath(LIBRARY_FOLDER, "doi.tsv"))), '\t'))
+
+# X-rays hardly see hydrogen, and these papers do not place it
+const WITHOUT_HYDROGEN = Symbol.(split("""
+    allanite anthophyllite bohmite cancrinite chabazite chloritoid clinoptilolite clintonite glaucophane
+    grunerite heulandite humite illite kainite kaolinite laumontite lepidolite magnesiohastingsite mordenite muscovite natron nontronite
+    nosean palygorskite polyhalite pumpellyite pyrophyllite richterite sepiolite stilbite vermiculite wairakite
+    whitlockite"""))
+
+"""
+    minerals(; hydrogen = false) -> Vector{Symbol}
+
+The names of the 256 common minerals that come with the package, for [`Crystal(name)`](@ref Crystal(::Symbol)). Each was measured near room temperature and pressure (ice: at 100 K) on a sample close to the ideal composition.
+
+The papers of 33 hydrous minerals, kaolinite among them, do not say where the hydrogen is, so it is missing from the composition and the density of these (up to 7 % for natron, mostly under 3 %). `hydrogen = true` leaves them out.
+
+The files are unchanged from the Crystallography Open Database (www.crystallography.net); most came to it from the American Mineralogist Crystal Structure Database. They ask that the paper a structure is from be cited: it is in the `reference` of each crystal.
+"""
+minerals(; hydrogen::Bool=false) = hydrogen ? setdiff(MINERALS, WITHOUT_HYDROGEN) : copy(MINERALS)
+
+"""
+    Crystal(name::Symbol)
+
+A common mineral that comes with the package, such as `Crystal(:quartz)`. See [`minerals`](@ref) for the names.
+"""
+function Crystal(name::Symbol)
+    insorted(name, MINERALS) || throw(ArgumentError(string("no structure of ", name, "; `minerals()` lists those there are")))
+    c = read_crystal(joinpath(LIBRARY_FOLDER, string(name, ".cif")), CIF())
+    isempty(c.doi) ? Crystal(c; doi=get(LIBRARY_DOI, name, "")) : c
+end
+
+# An entry of the Crystallography Open Database, which `ext/DownloadsExt.jl` can fetch. Neither exported nor documented on purpose: nobody should load its servers by accident.
+struct COD
+    number::Int
+    function COD(number::Integer)
+        1_000_000 <= number <= 9_999_999 || throw(ArgumentError("the numbers of COD have seven digits"))
+        new(number)
+    end
+end
+url(entry::COD) = string("https://www.crystallography.net/cod/", entry.number, ".cif")

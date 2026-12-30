@@ -1,27 +1,32 @@
 name = "CrystalStructures"
 uuid = "1c45e493-99f7-4d68-bf7d-e1c18013928d"
-version = "1.0.0-DEV"
-authors = ["C. Brenhin Keller <cbkeller@dartmouth.edu> and contributors"]
+version = "0.1.0"
+authors = ["C. Brenhin Keller and contributors"]
 
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [weakdeps]
 AtomsBase = "a963bdd2-2df7-4f54-a1ee-49d51e6be12a"
+Downloads = "f43a241f-c20a-4ad4-852c-f6b1247861c6"
 Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 RecipesBase = "3cdcf5f2-1ef4-517c-9805-6587b60abb01"
 Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [extensions]
 AtomsBaseExt = ["AtomsBase", "Unitful"]
+DownloadsExt = "Downloads"
 MakieExt = "Makie"
 RecipesBaseExt = "RecipesBase"
 
 [compat]
 AtomsBase = "0.5"
+Downloads = "1"
 LinearAlgebra = "1"
 Makie = "0.24"
+Random = "1"
 RecipesBase = "1"
 StaticArrays = "1.9"
 Unitful = "1"
@@ -29,9 +34,10 @@ julia = "1.10.10"
 
 [extras]
 AtomsBase = "a963bdd2-2df7-4f54-a1ee-49d51e6be12a"
+Downloads = "f43a241f-c20a-4ad4-852c-f6b1247861c6"
 RecipesBase = "3cdcf5f2-1ef4-517c-9805-6587b60abb01"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [targets]
-test = ["Test", "AtomsBase", "Unitful", "RecipesBase"]
+test = ["Test", "AtomsBase", "Unitful", "RecipesBase", "Downloads"]

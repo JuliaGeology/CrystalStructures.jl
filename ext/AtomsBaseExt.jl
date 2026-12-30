@@ -19,14 +19,21 @@ function AtomsBase.FastSystem(c::Crystal; shared::Symbol=:error)
 end
 
 """
-    Crystal(system; name = "")
+    FlexibleSystem(crystal; shared = :error)
+
+As [`FastSystem`](@ref), with the name, reference and doi of the crystal, which a `FastSystem` has no place for.
+"""
+AtomsBase.FlexibleSystem(c::Crystal; shared::Symbol=:error) = FlexibleSystem(FastSystem(c; shared); name=c.name, reference=c.reference, doi=c.doi)
+
+"""
+    Crystal(system; name, reference, doi)
 
 The crystal of a system of AtomsBase that is periodic in all directions. Its symmetry is not looked for: only the identity is listed.
 """
-function CrystalStructures.Crystal(system::AbstractSystem{3}; name::AbstractString="")
+function CrystalStructures.Crystal(system::AbstractSystem{3}; name=get(system, :name, ""), reference=get(system, :reference, ""), doi=get(system, :doi, ""))
     all(periodicity(system)) || throw(ArgumentError("the system is not periodic in all directions"))
     A = SMatrix{3,3,Float64}(reduce(hcat, [ustrip.(u"Å", v) for v in cell_vectors(system)])); B = inv(A)
-    Crystal(String(name), A, [Site(mod.(B * SVector{3,Float64}(ustrip.(u"Å", position(system, i))), 1.0), Species(Int(AtomsBase.atomic_number(species(system, i))))) for i in 1:length(system)])
+    Crystal(String(name), A, [Site(mod.(B * SVector{3,Float64}(ustrip.(u"Å", position(system, i))), 1.0), Species(Int(AtomsBase.atomic_number(species(system, i))))) for i in 1:length(system)]; reference=String(reference), doi=String(doi))
 end
 
 end

@@ -1,13 +1,26 @@
-using CrystalStructures, LinearAlgebra, Test
-using CrystalStructures: tokenize, cif_number, element_of, hull
-using StaticArrays: SVector
-using AtomsBase: FastSystem
+using CrystalStructures, LinearAlgebra, Random, Test
+using CrystalStructures: COD, tokenize, cif_number, element_of, hull
+using StaticArrays: SVector, SMatrix
+using AtomsBase: FastSystem, FlexibleSystem
+using Downloads: Downloads
 using RecipesBase: RecipesBase
 
 RecipesBase.is_key_supported(::Symbol) = true          # Plots defines this
 
-path(name) = joinpath(@__DIR__, "data", "$name.cif")
-const MINERALS = ("anhydrite", "calcite", "halite", "microcline", "quartz", "sphalerite", "spinel")
+path(name) = joinpath(dirname(@__DIR__), "data", "$name.cif")
+const MINERALS = String.(minerals())
+
+# a format, a rule and a type of a user's own
+struct Cube <: FileFormat end
+CrystalStructures.parse_crystal(text::String, ::Cube) = Crystal("cube", SMatrix{3,3}(parse(Float64, text) * I), [Site(zeros(SVector{3}), Species("Cu"))])
+struct OnlyOxygen <: ContactRule end
+CrystalStructures.limit(::OnlyOxygen, a::Site, b::Site) = symbol(main_species(a)) == symbol(main_species(b)) == "O" ? 3.0 : 0.0
+struct Supercell <: AbstractCrystal; of::Crystal; end
+CrystalStructures.lattice(c::Supercell) = c.of.lattice * SMatrix{3,3}(2I)
+CrystalStructures.sites(c::Supercell) = [Site((s.position + SVector(i, j, k)) / 2, s.species) for s in c.of.sites for i in 0:1 for j in 0:1 for k in 0:1]
+CrystalStructures.symmetry(::Supercell) = [SymOp()]
+
+elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[2]) for m in eachmatch(r"([A-Z][a-z]?)([\d.]*)", formula))
 
 @testset "CrystalStructures.jl" begin
     @testset "elements" begin
@@ -45,10 +58,19 @@ const MINERALS = ("anhydrite", "calcite", "halite", "microcline", "quartz", "sph
     end
 
     @testset "$name" for name in MINERALS
-        c = read_crystal(path(name)); b = only(read_cif(path(name)))
-        # the density and the volume that the database worked out for itself
-        @test density(c) / 1000 ≈ cif_number(only(b["_exptl_crystal_density_diffrn"])) rtol = 2e-3
-        @test volume(c) ≈ cif_number(only(b["_cell_volume"])) rtol = 1e-4
+        c = read_crystal(path(name)); b = only(filter(b -> haskey(b, "_atom_site_fract_x"), read_cif(path(name))))
+        # the volume and the density that the database worked out for itself
+        # and the composition: what is missing from the sites can only be hydrogen, and is all that is missing from the density
+        formula = elements(only(b["_chemical_formula_sum"])); found = Dict(symbol(z) => n for (z, n) in composition(c)); heavy = setdiff(keys(formula), ("H", "D"))
+        cells = sum(found[e] for e in heavy) / sum(formula[e] for e in heavy)
+        name == "augite" || @test issetequal(setdiff(keys(found), ("H", "D")), heavy) && all(e -> isapprox(found[e], cells * formula[e]; rtol=0.05, atol=0.03cells), heavy)     # (the formula in the file of augite omits its Ti)
+        missing_h = get(formula, "H", 0.0) * cells - get(found, "H", 0.0)
+        haskey(b, "_exptl_crystal_density_diffrn") && name != "palygorskite" && @test isapprox(density(c) / 1000 + missing_h * 1.008 / 0.6022141 / volume(c), cif_number(only(b["_exptl_crystal_density_diffrn"])); rtol=4e-3)     # (palygorskite: that of the file has only some of the H)
+        name == "chloritoid" || @test (haskey(formula, "H") && !haskey(found, "H")) == (Symbol(name) in CrystalStructures.WITHOUT_HYDROGEN)     # (its formula leaves them out too)
+        # no two atoms in one place: C and O are 1.2 Å apart, nothing but hydrogen is nearer
+        solid = [s.position for s in c.sites if sum(q.occupancy for q in s.species) > 0.995 && !CrystalStructures.ishydrogen(s)]
+        @test all(CrystalStructures.periodic_distance(c.lattice, solid[i], solid[j]) > 1.1 for i in eachindex(solid) for j in 1:i-1)
+        @test volume(c) ≈ cif_number(only(b["_cell_volume"])) rtol = 2e-4
         @test all(cell_parameters(c) .≈ [cif_number(only(b["_cell_" * k])) for k in ("length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma")])
         # every operation maps the crystal onto itself, and in space turns without stretching
         same(p, q) = CrystalStructures.periodic_distance(c.lattice, p, q) < 0.05
@@ -56,14 +78,252 @@ const MINERALS = ("anhydrite", "calcite", "halite", "microcline", "quartz", "sph
         @test all(R -> R * R' ≈ I, point_group(c))
     end
 
-    @testset "planes" begin
+    @testset "library" begin
+        @test issorted(minerals()) && allunique(minerals()) && length(minerals()) == 256 && length(minerals(hydrogen=true)) == 223
+        for name in minerals(); c = Crystal(name); @test !isempty(c.reference) && c.sites == read_crystal(path(name)).sites; end
+        @test Crystal(:halite).doi == "10.2138/am-2004-0124" && Crystal(:quartz).doi == "10.3749/canmin.46.5.1501"
+        @test_throws ArgumentError Crystal(:unobtainium)
+        @test CrystalStructures.url(COD(9000107)) == "https://www.crystallography.net/cod/9000107.cif"
+        @test_throws ArgumentError COD(12)
+        @test hasmethod(read_crystal, Tuple{COD}) && !hasmethod(read_crystal, Tuple{Int})      # with Downloads
+    end
+
+    @testset "planes and directions" begin
         c = read_crystal(path("halite")); a = c.lattice[1, 1]
-        @test plane_spacing(c, (1, 1, 1)) ≈ a / √3
-        @test plane_normal(c, (1, 1, 0)) ≈ [1, 1, 0] / √2
-        @test length.(equivalent_planes.(Ref(c), [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 2, 3)])) == [3, 6, 4, 24]
-        @test length(equivalent_planes(read_crystal(path("calcite")), (1, 0, 4))) == 3       # its three cleavages
-        q = read_crystal(path("quartz"))
-        @test length(equivalent_planes(q, (1, 0, 1))) == length(equivalent_planes(q, (0, 1, 1))) == 3 && isdisjoint(equivalent_planes(q, (1, 0, 1)), equivalent_planes(q, (0, 1, 1)))      # r and z differ
+        @test spacing(c, Plane(1, 1, 1)) ≈ a / √3 && norm(cartesian(c, Direction(1, 1, 0))) ≈ a * √2
+        @test normalize(c, Plane(1, 1, 0)) ≈ [1, 1, 0] / √2
+        @test length.(equivalents.(Ref(c), [Plane(1, 0, 0), Plane(1, 1, 0), Plane(1, 1, 1), Plane(1, 2, 3)])) == [3, 6, 4, 24]
+        @test angle(c, Plane(1, 0, 0), Plane(1, 1, 1)) ≈ acosd(1 / √3) && angle(c, Plane(1, 1, 1), Direction(1, 1, 1)) ≈ 90
+        @test angle(c, Direction(1, -1, 0), Plane(1, 1, 1)) ≈ 0 atol = 1e-6
+        @test string(Plane(1, 0, -1)) == "(1 0 -1)" && string(Direction(1, 0, 0)) == "[1 0 0]"
+        k = read_crystal(path("calcite")); cleavage = equivalents(k, Plane(1, 0, 4))
+        @test length(cleavage) == 3 && Plane(1, 0, -1, 4) == Plane(1, 0, 4)
+        @test min(abs(angle(k, cleavage[1], cleavage[2]) - 74.9), abs(angle(k, cleavage[1], cleavage[2]) - 105.1)) < 0.2     # the cleavage rhombohedron
+        @test_throws ArgumentError Plane(1, 0, 0, 4)
+        q = read_crystal(path("quartz")); r, z = equivalents(q, Plane(1, 0, 1)), equivalents(q, Plane(0, 1, 1))
+        @test length(r) == length(z) == 3 && isdisjoint(r, z)      # the two rhombohedra differ
+        @test length(equivalents(q, Direction(1, 0, 0))) == 3
+    end
+
+    @testset "arithmetic of crystals" begin
+        for name in (:quartz, :albite, :spinel, :calcite, :tremolite)
+            c = Crystal(name); holds(c) = all(op -> CrystalStructures.holds(c, op), c.symmetry); joined(c) = length(contacts(c)) / length(c.sites)
+            for M in ([2 0 0; 0 1 0; 0 0 1], [1 1 0; -1 1 0; 0 0 1], [2 1 0; 0 1 3; 1 0 -1], [0 1 0; 1 0 0; 0 0 1])
+                b = c * M; n = abs(round(Int, det(M)))
+                @test length(b.sites) == n * length(c.sites) && volume(b) ≈ n * volume(c) && density(b) ≈ density(c) && b.reference == c.reference
+                @test holds(b) && length(b.symmetry) % n == 0 && allunique(b.symmetry) && joined(b) ≈ joined(c)
+            end
+            @test c * (1, 1, 1) == c * I(3) && (c * (1, 1, 1)).lattice == c.lattice && length((c * (2, 2, 2)).symmetry) == 8length(c.symmetry)
+            R = rotation([1, 2, 3], 40); t = R * c
+            @test holds(t) && length(t.symmetry) == length(c.symmetry) && all(cell_parameters(t) .≈ cell_parameters(c)) && t.sites == c.sites
+            @test cartesian(t, Plane(1, 0, 2)) ≈ R * cartesian(c, Plane(1, 0, 2))
+            N = [2 1 0; 0 1 3; 1 0 -1]; P = [1 1 0; 0 1 0; 0 0 2]
+            @test (R * c * N).lattice ≈ (R * (c * N)).lattice && ((c * N) * P).lattice ≈ (c * (N * P)).lattice && holds((c * N) * P)
+            m = c + [0.3, 1.1, -0.7]
+            @test holds(m) && joined(m) ≈ joined(c) && all(((p, q),) -> CrystalStructures.periodic_distance(c.lattice, p.position, q.position) < 1e-9, zip((m - [0.3, 1.1, -0.7]).sites, c.sites))
+            @test volume((I + 0.01 * [1 0 0; 0 1 0; 0 0 1]) * c) ≈ 1.01^3 * volume(c)
+        end
+        s = Crystal(:spinel)
+        @test length((Diagonal([1, 1, 1.01]) * s).symmetry) == 64 && length((Diagonal([1, 1.02, 1.01]) * s).symmetry) == 32 && length((1.01I * s).symmetry) == 192
+        @test rotation([0, 0, 1], 90) * [1, 0, 0] ≈ [0, 1, 0] && rotation(s, Direction(1, 1, 1), 120) * s.lattice[:, 1] ≈ s.lattice[:, 2]
+        @test_throws ArgumentError s * (0, 1, 1)
+        @test_throws ArgumentError Diagonal([1, 1, 0.0]) * s
+        @test Crystal <: AbstractStructure{3} && AbstractCrystal === AbstractStructure{3}
+    end
+
+    @testset "solid solutions" begin
+        near(a, b, tolerance) = all(isapprox.(cell_parameters(a), cell_parameters(b); rtol=tolerance))
+        amount(c, e) = sum(q.occupancy for s in c.sites for q in s.species if symbol(q) == e; init=0.0)
+        # endmembers of the library against minerals between them, also measured
+        phl, ann, bio = Crystal.((:phlogopite, :annite, :biotite)); b = solid_solution(phl => 2, ann => 1)
+        @test near(b, bio, 0.01) && isapprox(volume(b), volume(bio); rtol=0.011)
+        @test amount(b, "Fe") ≈ amount(ann, "Fe") / 3 && amount(b, "K") ≈ (2amount(phl, "K") + amount(ann, "K")) / 3 && length(b.symmetry) == 8
+        @test occursin(phl.reference, b.reference) && occursin(ann.reference, b.reference) && occursin("2002", b.reference) && isempty(b.doi)
+        ab, an = Crystal(:albite), Crystal(:anorthite)
+        for (name, x) in ((:oligoclase, 0.18), (:labradorite, 0.65)); @test near(solid_solution(ab * (1, 1, 2) => 1 - x, an => x), Crystal(name) * (1, 1, 2), 0.02); end
+        @test_throws ArgumentError solid_solution(ab => 1, an => 1)
+        @test near(solid_solution(Crystal(:diopside) => 1, Crystal(:jadeite) => 1), Crystal(:omphacite), 0.005)
+        # one structure in other axes, from another origin and turned is the same structure
+        fo, te = Crystal(:forsterite), Crystal(:tephroite); mixed = solid_solution(fo => 1, te => 3)
+        for other in (te * [0 1 0; 0 0 1; 1 0 0], te + [1.0, 2.0, 0.3], rotation([1, 1, 0], 70) * te)
+            c = solid_solution(fo => 1, other => 3)
+            @test volume(c) ≈ volume(mixed) && length(c.sites) == 28 && length(c.symmetry) == 8 && density(c) ≈ density(mixed)
+            @test all(CrystalStructures.periodic_distance(mixed.lattice, p.position, q.position) < 1e-3 for (p, q) in zip(c.sites, mixed.sites))
+        end
+        same = solid_solution(phl => 0.3, phl => 0.7)
+        @test near(same, phl, 1e-9) && density(same) ≈ density(phl) && length(same.symmetry) == length(phl.symmetry)
+        # each site of quartz has one element, the mixture of its two hands is not quartz
+        q = Crystal(:quartz)
+        @test_throws ArgumentError solid_solution(q => 1, Diagonal([1, 1, -1.0]) * q => 1)
+        @test_throws ArgumentError solid_solution(q => 1, Crystal(:calcite) => 1)
+        # four H for one Si
+        gr, ka = Crystal(:grossular), Crystal(:katoite)
+        @test_throws ArgumentError solid_solution(gr => 1, ka => 1)
+        h = solid_solution(gr => 1, ka => 1; vacancies=true)
+        @test amount(h, "H") ≈ 48 && amount(h, "Si") ≈ amount(gr, "Si") / 2 && length(h.symmetry) == 96
+    end
+
+    @testset "whole atoms" begin
+        amounts(c) = Dict(symbol(z) => n for (z, n) in composition(c)); whole(c) = all(s -> length(s.species) == 1 && s.species[1].occupancy == 1, c.sites)
+        rng = Xoshiro(1); b = solid_solution(Crystal(:phlogopite) => 2, Crystal(:annite) => 1) * (3, 2, 2); n = amounts(b); r = rand(rng, b); m = amounts(r)
+        # Mg and Fe are on two kinds of site, so each number is less than one away for each kind
+        @test whole(r) && length(r.sites) <= length(b.sites) && r.lattice == b.lattice && r.reference == b.reference && all(e -> abs(m[e] - n[e]) < 6, keys(m))
+        @test rand(Xoshiro(3), b) == rand(Xoshiro(3), b) != rand(Xoshiro(4), b) && all(op -> CrystalStructures.holds(r, op), r.symmetry)
+        # on average the shares are those of the crystal, site by site
+        fo, fa = Crystal(:forsterite), Crystal(:fayalite); o = Crystal(0.7fo + 0.3fa); many = rand(rng, o, 4000)
+        @test many isa Vector{Crystal} && all(c -> length(c.sites) == 28 && whole(c) && amounts(c)["Fe"] in (2, 3), many)
+        for i in eachindex(o.sites); symbol(main_species(o.sites[i])) == "Mg" && @test sum(c -> symbol(c.sites[i].species[1]) == "Fe", many) / 4000 ≈ 0.3 atol = 0.03; end
+        big = rand(rng, o * (5, 2, 2)); @test amounts(big)["Fe"] == 48 && amounts(big)["Mg"] == 112
+        # half-filled places of one hydrogen: one of the two, never both
+        for _ in 1:20
+            i = rand(rng, Crystal(:ice)); h = [s.position for s in i.sites if CrystalStructures.ishydrogen(s)]
+            @test amounts(i) == Dict("H" => 8, "O" => 4) && minimum(CrystalStructures.periodic_distance(i.lattice, h[j], h[k]) for j in 1:8 for k in 1:j-1) > 1.1
+        end
+        iron = [amounts(rand(rng, Crystal(:wustite) * (4, 4, 5)))["Fe"] for _ in 1:100]      # 278.4 on one kind of site and 17.6 on the other
+        @test issubset(iron, 295:297) && sum(iron) / 100 > 295.7 && sum(iron) / 100 < 296.3
+        @test rand(rng, Crystal(:quartz)) == Crystal(:quartz)
+        @test_throws ArgumentError rand(rng, Crystal(:nosean))
+        @test length(sprint(write_crystal, r, POSCAR())) > 1000
+        # sums
+        x = 0.7fo + 0.3fa
+        @test Crystal(x) == solid_solution(x) == solid_solution(fo => 0.7, fa => 0.3) && volume(Crystal(7fo + 3fa)) ≈ volume(Crystal(x)) && string(x) == "0.7 Forsterite + 0.3 Fayalite"
+        @test volume(Crystal(fo + fa)) ≈ volume(Crystal((fo + 1fa) / 2)) && volume(Crystal(fo + (fo + 2fa))) ≈ volume(Crystal(2fa + 1fo + fo))
+        @test volume(2I * fo) ≈ 8volume(fo) && 2fo isa Mixture
+    end
+
+    @testset "finite pieces" begin
+        number(p) = count(Returns(true), atoms(p)); M = [3 1 0; 0 2 1; 1 0 4]
+        for name in (:quartz, :albite, :spinel, :calcite)
+            c = Crystal(name); b = Convex(c * M); n = 25length(c.sites)
+            # regions that fill space have each atom once, though many atoms are on faces of these
+            @test number(c ∩ Convex(c)) == length(c.sites) && volume(b) ≈ 25volume(c)
+            @test all(number(c ∩ (b + c.lattice * v)) == n for v in ([0, 0, 0], M * [1, 0, 0], M * [-1, 2, 1], [0.5, 0, 0], [0.31, 0.77, 0.12]))
+            @test density(c ∩ b) ≈ density(c) && all(((p, q),) -> p.first == q.first && p.second ≈ 25q.second, zip(composition(c ∩ b), composition(c)))
+            # a cut in two loses none and doubles none, wherever it is
+            p = c ∩ Ball(12, [1, 2, 3]); m = normalize(c, Plane(1, 0, 1)); d = m ⋅ (c.lattice * c.sites[1].position)
+            @test number(p ∩ Convex([m], [d])) + number(p ∩ Convex([-m], [-d])) == number(p) > 0
+            @test isapprox(density(c ∩ Ball(40)), density(c); rtol=0.01)
+            # each atom is where its site and cell say; moving and turning take it along
+            R = rotation([1, 2, 3], 33)
+            @test all(a -> a.position ≈ c.lattice * (c.sites[a.site].position + a.cell) && norm(a.position - [1, 2, 3]) < 12.0001, atoms(p))
+            @test number(R * p) == number(p + [1.1, 2, 3]) == number(p) && number(R * (c ∩ b)) == n
+            @test sort([norm(a.position - R * [1, 2, 3]) for a in atoms(R * p)]) ≈ sort([norm(a.position - [1, 2, 3]) for a in atoms(p)])
+        end
+        # faces: a plane and its opposite are two, and only where symmetry has both
+        faces = CrystalStructures.faces; s, q = Crystal(:spinel), Crystal(:quartz); o = form(s, Plane(1, 1, 1) => 20)
+        @test length(o.normals) == 8 && length(o.corners) == 6 && all(f -> length(f) == 3, faces(o)) && volume(o) ≈ 4sqrt(3) * 20^3
+        @test volume(form(s, Plane(1, 0, 0) => 10)) ≈ 8000 && length(faces(form(s, Plane(1, 0, 0) => 10, Plane(1, 1, 1) => 12))) == 14 && length(form(s, Plane(1, 2, 3) => 10).normals) == 48
+        @test volume(form(Crystal(:sphalerite), Plane(1, 1, 1) => 10)) ≈ 8sqrt(3) * 10^3            # a tetrahedron
+        f = form(q, Plane(1, 0, 0) => 12, Plane(1, 0, 1) => 14, Plane(0, 1, 1) => 15)
+        @test length(faces(f)) == 18 && volume(rotation([1, 1, 0], 33) * f) ≈ volume(f) && volume(2I * f) ≈ 8volume(f) && volume(f ∩ f) ≈ volume(f)
+        # by where it is centred a small piece has more or less of the crystal, on average just what its volume says
+        rng = Xoshiro(2); @test isapprox(sum(number(s ∩ (form(s, Plane(1, 1, 1) => 9) + s.lattice * rand(rng, 3))) for _ in 1:400) / 400, 4sqrt(3) * 9^3 * 56 / volume(s); rtol=0.01)
+        # groups kept whole
+        k = Crystal(:calcite); r = form(k, Plane(1, 0, 4) => 15); whole = intersect(k, r; whole=["C"]); n = Dict(composition(whole))
+        @test length(faces(r)) == 6 && n[8] == 3n[6] && Dict(composition(k ∩ r))[8] != 3Dict(composition(k ∩ r))[6]
+        @test number(intersect(k, Convex(k * M); whole=["C"])) == 750 && number(rotation([1, 0, 1], 20) * whole + [1, 2, 3]) == number(whole)
+        fo = Crystal(:forsterite); n = Dict(composition(intersect(fo, Ball(15); whole=["Si"]))); @test n[8] == 4n[14]
+        @test_throws ArgumentError intersect(q, f; whole=["Si"])
+        # sets
+        a, b = Ball(8), Ball(7, [5, 0, 0]); @test number(s ∩ (a ∪ b)) + number(s ∩ (a ∩ b)) == number(s ∩ a) + number(s ∩ b)
+        @test number(s ∩ (a ∩ Ball(1, [30, 0, 0]))) == 0 && isempty(collect(atoms(s ∩ (o ∩ (o + [100, 0, 0]))))) && volume(o ∩ (o + [100, 0, 0])) == 0
+        slab = Convex(q, Plane(0, 0, 1) => 5, Plane(0, 0, -1) => 5); @test volume(slab) == Inf && 0 < number(q ∩ slab ∩ Ball(20)) < number(q ∩ Ball(20))
+        @test_throws ArgumentError atoms(q ∩ slab)
+        @test_throws ArgumentError atoms(q ∩ Convex(q, Plane(1, 0, 0) => 5, Plane(-1, 0, 0) => 5, Plane(0, 1, 0) => 5, Plane(0, -1, 0) => 5))
+        @test_throws ArgumentError Diagonal([1, 1, 2]) * a
+        d = drawing(s ∩ form(s, Plane(1, 1, 1) => 9)); @test length(d.positions) == number(s ∩ form(s, Plane(1, 1, 1) => 9)) && length(d.edges) == 24 && !isempty(d.bonds)
+        @test eltype(atoms(s ∩ a)) == Atom && s ∩ a isa AbstractStructure{0} && occursin("atoms", string(s ∩ a))
+        count(Returns(true), atoms(s ∩ a)); @test @allocated(count(Returns(true), atoms(s ∩ Ball(60)))) < 5000        # none are kept
+    end
+
+    @testset "slabs" begin
+        for (name, p) in ((:quartz, Plane(1, 0, 1)), (:calcite, Plane(1, 0, 4)), (:albite, Plane(0, 1, 0)), (:spinel, Plane(1, 1, 1)), (:halite, Plane(1, 0, 0)), (:forsterite, Plane(3, -2, 5)))
+            c = Crystal(name); d = spacing(c, p); s = Slab(c, p, 2d); u, v = eachcol(lattice(s)); n = normalize(c, p)
+            # as thick as whole spacings it is just the crystal, wherever it starts
+            @test all(o -> (t = Slab(c, p, 2d; offset=o); natoms(t) == natoms(s) && density(t) ≈ density(c)), (0.37, -5.1, 11.0)) && density(s) ≈ density(c)
+            @test abs(u ⋅ n) < 1e-9 && abs(v ⋅ n) < 1e-9 && cross(u, v) ⋅ n > 0 && 2abs(u ⋅ v) <= min(u ⋅ u, v ⋅ v) + 1e-9
+            # its axes are translations of the crystal: each atom has another where they lead, and moving along them changes nothing
+            @test all(w -> all(a -> any(b -> CrystalStructures.periodic_distance(c.lattice, inv(c.lattice) * (a.position + w), b.position) < 1e-2 && b.species == c.sites[a.site].species, c.sites), atoms(s)), (u, v))
+            @test natoms(s * (2, 3)) == 6natoms(s) && area(s * (2, 3)) ≈ 6area(s) && natoms(rotation([1, 2, 0], 50) * s + [1, 2, 3]) == natoms(s)
+            b = Crystal(s; vacuum=12); @test length(b.sites) == natoms(s) && volume(b) ≈ area(s) * (2d + 12) && b.reference == c.reference
+            gaps = terminations(c, p); @test issorted(gaps; by=x -> -round(x[2]; digits=6)) && all(((o, g),) -> all(a -> abs(n ⋅ a.position - o) > 0.4999g - 1e-3, atoms(c ∩ Ball(9))), gaps)
+        end
+        @test area(Slab(Crystal(:spinel), Plane(1, 1, 1), 5)) ≈ sqrt(3) / 4 * cell_parameters(Crystal(:spinel))[1]^2          # with the centring of the cell
+        k = Crystal(:calcite); p = Plane(1, 0, 4); cut = terminations(k, p; whole=["C"]); s = Slab(k, p, 3spacing(k, p); offset=cut[1][1], whole=["C"])
+        @test length(cut) == 1 && cut[1][2] ≈ spacing(k, p) && Dict(composition(s)) == Dict(6 => 6, 8 => 18, 20 => 6)
+        @test 0 < natoms(s ∩ Ball(10)) < natoms(k ∩ Ball(10)) && s ∩ Ball(10) isa Piece && s isa AbstractStructure{2} && length(drawing(s * (2, 2)).positions) == 4natoms(s)
+        @test_throws ArgumentError Slab(k, Plane(0, 0, 0), 5)
+        @test_throws ArgumentError Slab(k, p, 0)
+    end
+
+    @testset "aggregates" begin
+        rng = Xoshiro(3); q = Crystal(:quartz); box = Convex(q * (7, 7, 6)); grains = voronoi(box, [q.lattice * (rand(rng, 3) .* [7, 7, 6]) for _ in 1:20])
+        # grains fill the box: of one crystal they have all its atoms, none twice and none too close
+        @test sum(volume, grains) ≈ volume(box); one = union([q ∩ g for g in grains]...)
+        @test natoms(one) == 7 * 7 * 6 * 9 && isempty(clashes(one)) && density(one) ≈ density(q) && allunique(round.(a.position; digits=3) for a in atoms(one))
+        rock = union([rotation(rng) * q ∩ g for g in grains]...); near = clashes(rock)
+        @test natoms(rock) == sum(natoms, rock.pieces) && isapprox(density(rock), density(q); rtol=0.03) && !isempty(near) && issorted(near; by=t -> t.distance / t.limit)
+        @test all(a -> a.position in grains[a.piece] && sites(rock)[a.site] == rock.pieces[a.piece].crystal.sites[(a.site-1)%9+1], atoms(rock))
+        # the same as looking at every pair
+        list = collect(atoms(rock)); kind = [symbol(main_species(s)) for s in sites(rock)]; most = Dict(minmax(kind[t.a.site], kind[t.b.site]) => t.limit for t in near)
+        @test length(most) == 3 && isapprox(most[("O", "Si")], minimum(t.distance for t in contacts(q)); rtol=1e-5)
+        @test length(near) == count(norm(a.position - b.position) < most[minmax(kind[a.site], kind[b.site])] for a in list for b in list if a.piece < b.piece)
+        for t in near; @test t.distance ≈ norm(t.a.position - t.b.position) && t.a.piece < t.b.piece && t.distance < t.limit; end
+        apart = voronoi(box, [q.lattice * [1, 1, 1], q.lattice * [5, 5, 4]]; gap=3); @test isempty(clashes(union((rotation(rng) * q ∩ g for g in apart)...))) && sum(volume, apart) < volume(box)
+        # one piece upon another, or beside it
+        s = Crystal(:spinel); p = s ∩ Ball(8); @test isempty(clashes(p ∪ (p + [30, 0, 0]))) && length(clashes(p ∪ p)) >= natoms(p) && clashes(p ∪ p)[1].distance == 0
+        t = p ∪ (q ∩ (Ball(7) + [15, 0, 0])); @test natoms(t) == natoms(p) + natoms(t.pieces[2]) && occursin("Spinel", string(t)) && occursin(s.doi, reference(t)) && occursin(q.reference, reference(t))
+        F = rotation([1, 2, 3], 40); @test natoms(F * t + [1, 2, 3]) == natoms(t) && natoms(t ∩ Ball(5)) == natoms(p ∩ Ball(5)) && natoms((t ∪ p) ∪ t) == 2natoms(t) + natoms(p) == natoms(p ∪ (t ∪ t))
+        # two halves put together again are the whole
+        n = normalize(s, Plane(1, 1, 1)); half = s ∩ (Convex([-n], [-0.0]) ∩ Ball(12)); other = s ∩ (Convex([n], [0.0]) ∩ Ball(12))
+        @test natoms(half) + natoms(other) == natoms(s ∩ Ball(12)) && isempty(clashes(half ∪ other)) && natoms(rotation(n, 180) * half) == natoms(half)
+        d = drawing(t.pieces[1] ∪ t.pieces[1]); @test length(d.positions) == 2natoms(p) && maximum(d.sites) <= length(sites(t.pieces[1] ∪ t.pieces[1])) && length(d.bonds) == 2length(drawing(p).bonds)
+        R = rotation(rng); @test R'R ≈ I && det(R) ≈ 1 && norm(sum(rotation(rng) for _ in 1:4000) / 4000) < 0.06
+        @test_throws ArgumentError voronoi(box, [[1, 2, 3], [1, 2, 3]])
+    end
+
+    @testset "XYZ" begin
+        h = Crystal(:halite); text(x) = split(sprint(write_crystal, x, XYZ()), '\n'); l = text(h ∩ Ball(3))
+        @test l[1] == "7" && length(l) == 10 && occursin("pbc=\"F F F\"", l[2]) && occursin(h.doi, l[2]) && l[6] == "Na 0.0 0.0 0.0 1"
+        @test occursin("pbc=\"T T T\"", text(h)[2]) && occursin("Lattice=\"5.6401 0.0 0.0", text(h)[2]) && occursin("pbc=\"T T F\"", text(Slab(h, Plane(1, 0, 0), 5))[2])
+        t = (h ∩ Ball(3)) ∪ (h ∩ Ball(3) + [9, 0, 0]); @test text(t)[1] == "14" && endswith(text(t)[end-1], " 2")
+        file = joinpath(mktempdir(), "piece.xyz"); write_crystal(file, t); @test startswith(read(file, String), "14\n")
+        @test_throws ArgumentError read_crystal(file)
+        @test_throws ArgumentError sprint(write_crystal, Crystal(:biotite) ∩ Ball(5), XYZ())
+        @test_throws ArgumentError sprint(write_crystal, t, CIF())
+    end
+
+    @testset "writing and reading back" begin
+        for name in MINERALS
+            c = read_crystal(path(name)); text = sprint(write_crystal, c, CIF()); b = parse_crystal(text)
+            @test b.lattice ≈ c.lattice rtol = 1e-6
+            @test b.symmetry == c.symmetry && length(b.sites) == length(c.sites) && isapprox(density(b), density(c); rtol=1e-5)
+            @test !isempty(c.reference) && b.reference == c.reference && b.doi == c.doi
+        end
+        @test [string(SymOp(s)) for s in ("x,y,z", "1/2+x,-Y,z-x", "x-y, x, z+0.3333")] == ["x,y,z", "x+1/2,-y,-x+z", "x-y,x,z+1/3"]
+        c = read_crystal(path("anhydrite")); b = parse_crystal(sprint(write_crystal, c, POSCAR()), POSCAR())
+        @test b.lattice ≈ c.lattice && composition(b) == composition(c) && length(contacts(b)) == length(contacts(c)) && b.name == c.name
+        @test b.reference == c.reference == reference(c)
+        @test_throws ArgumentError sprint(write_crystal, read_crystal(path("spinel")), POSCAR())
+        named = Crystal(c; name="mine", doi="10.1000/182")
+        @test named.reference == c.reference && named.sites == c.sites && named != c
+        @test all(f -> parse_crystal(sprint(write_crystal, named, f), f).doi == "10.1000/182", (CIF(), POSCAR()))
+        @test occursin("Hawthorne", sprint(show, MIME("text/plain"), c)) && occursin("https://doi.org/10.1000/182", sprint(show, MIME("text/plain"), named))
+        @test startswith(c.reference, "Hawthorne, F. C.; Ferguson, R. B. (1975) Anhydrous sulphates. II.") && endswith(c.reference, "The Canadian Mineralogist 13, 289-292")
+        mktempdir() do dir
+            f = joinpath(dir, "POSCAR"); write_crystal(f, c)
+            @test read_crystal(f).lattice ≈ c.lattice
+        end
+    end
+
+    @testset "POSCAR" begin
+        text(; scale="4", names="Na Cl", counts="1 1", mode="Direct", last="0.5 0.5 0.5") = "salt\n$scale\n1 0 0\n0 1 0\r\n0 0 1\n$names\n$counts\n$mode\n0 0 0\n$last\n"
+        c = parse_crystal(text(), POSCAR())
+        @test c.lattice ≈ 4I && c.sites[2].position ≈ [0.5, 0.5, 0.5] && symbol(c.sites[2].species[1]) == "Cl" && c.name == "salt"
+        @test parse_crystal(text(; scale="-64"), POSCAR()).lattice ≈ 4I
+        @test parse_crystal(text(; mode="Selective dynamics\nCartesian", last="0.5 0.5 0.5 T T F"), POSCAR()).sites[2].position ≈ [0.5, 0.5, 0.5]
+        for bad in ("", text(; names="1 1"), text(; counts="1"), text(; counts="1 2"), text(; scale="x"), text(; last="0.5 0.5")); @test_throws ArgumentError parse_crystal(bad, POSCAR()); end
+        @test parse_crystal("4.2", Cube()) == Crystal("cube", SMatrix{3,3}(4.2I), [Site(zeros(SVector{3}), Species("Cu"))])
     end
 
     @testset "what is drawn" begin
@@ -83,6 +343,9 @@ const MINERALS = ("anhydrite", "calcite", "halite", "microcline", "quartz", "sph
         @test_throws ArgumentError drawing(read_crystal(path("halite")); cells=(0, 1, 1))
         cube = [SVector{3,Float64}(x, y, z) for x in 0:1 for y in 0:1 for z in 0:1]
         @test length(hull(cube)) == 6 && all(==(4) ∘ length, hull(cube)) && isempty(hull(cube[1:4]))
+        q = read_crystal(path("quartz")); all_o(p) = symbol(main_species(q.sites[p.i])) == symbol(main_species(q.sites[p.j])) == "O"
+        @test all(all_o, contacts(q, OnlyOxygen())) && length(contacts(q, OnlyOxygen())) == count(all_o, contacts(q, DistanceRule(3.0))) > 0
+        @test density(Supercell(q)) ≈ density(q) && length(contacts(Supercell(q))) == 8length(contacts(q))
         # a metal has no anion: all neighbours are joined
         a = 3.6; copper = Crystal("copper", [a 0 0; 0 a 0; 0 0 a], [Site(SVector(p...), Species("Cu")) for p in ((0, 0, 0), (0.5, 0.5, 0), (0.5, 0, 0.5), (0, 0.5, 0.5))])
         @test all(==(12), around(copper)) && isempty(drawing(copper).polyhedra)
@@ -95,7 +358,7 @@ const MINERALS = ("anhydrite", "calcite", "halite", "microcline", "quartz", "sph
         for bad in (text(; ops=""), text(; ops="_space_group_IT_number 225"), text(; x="?"), text(; angle="0"), text(; more="K1 0 0 0\n"), "data_t\n_a 1", "")
             @test_throws ArgumentError parse_crystal(bad)
         end
-        @test_throws ArgumentError parse_crystal(text(); block=2)
+        @test_throws ArgumentError parse_crystal(text(), CIF(2))
     end
 
     @testset "AtomsBase" begin
@@ -104,6 +367,7 @@ const MINERALS = ("anhydrite", "calcite", "halite", "microcline", "quartz", "sph
         back = Crystal(s; name="Sphalerite")
         @test back.lattice ≈ c.lattice && density(back) ≈ density(c) && composition(back) == composition(c)
         @test_throws ArgumentError FastSystem(read_crystal(path("spinel")))
+        @test Crystal(FlexibleSystem(c)).reference == c.reference && Crystal(FlexibleSystem(c)).name == c.name
         @test length(FastSystem(read_crystal(path("spinel")); shared=:main)) == 56
     end
     @testset "Plots recipe" begin

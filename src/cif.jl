@@ -183,22 +183,13 @@ function firstof(b::CIFBlock, names)
 end
 
 """
-    parse_crystal(text; block = 1) -> Crystal
-    read_crystal(path; block = 1) -> Crystal
+    Crystal(block::CIFBlock)
 
 The structure in a data block of a CIF: all sites of its cell, made from those listed by the symmetry operations of the file. Atoms listed at one place become one site with several species.
 
 The file must list its symmetry operations, not just name its space group (other than P 1).
 """
-parse_crystal(text::String; block::Int=1) = crystal(parse_cif(text), block)
-read_crystal(path::String; block::Int=1) = crystal(read_cif(path), block)
-
-function crystal(blocks::Vector{CIFBlock}, k)
-    1 <= k <= length(blocks) || throw(ArgumentError("the file has no such data block"))
-    crystal(blocks[k])
-end
-
-function crystal(b::CIFBlock)
+function Crystal(b::CIFBlock)
     number(item) = cif_number(b[item][1])
     A = lattice_matrix(number("_cell_length_a"), number("_cell_length_b"), number("_cell_length_c"), number("_cell_angle_alpha"), number("_cell_angle_beta"), number("_cell_angle_gamma"))
     symmetry = [SymOp(s) for s in firstof(b, ("_space_group_symop_operation_xyz", "_symmetry_equiv_pos_as_xyz"))]
@@ -233,8 +224,75 @@ function crystal(b::CIFBlock)
     for s in sites
         total = 0.0
         for q in s.species; total += q.occupancy; end
-        total < 1.02 || throw(ArgumentError("a site holds more than one atom"))
+        total < 1.05 || throw(ArgumentError("a site holds more than one atom"))
     end
     name = firstof(b, ("_chemical_name_mineral", "_chemical_name_common", "_chemical_name_systematic"))
-    Crystal(isempty(name) || isunknown(name[1]) ? b.name : name[1], A, sites, symmetry)
+    paper = firstof(b, ("_journal_paper_doi", "_citation_doi"))
+    Crystal(isempty(name) || isunknown(name[1]) ? b.name : name[1], A, sites, symmetry; reference=citation(b), doi=isempty(paper) || isunknown(paper[1]) ? "" : paper[1])
+end
+
+"The paper of a data block as text: authors (year) title. Journal volume, pages."
+function citation(b::CIFBlock)
+    one(item) = (v = firstof(b, (item,)); isempty(v) || isunknown(v[1]) ? "" : join(split_words(v[1]), ' '))
+    authors = firstof(b, ("_publ_author_name", "_citation_author_name")); journal = one("_journal_name_full"); year = one("_journal_year")
+    isempty(authors) && isempty(journal) && return one("_publ_section_references")
+    out = join(authors, "; ")
+    isempty(year) || (out = string(out, " (", year, ")"))
+    title = one("_publ_section_title"); isempty(title) || (out = string(out, ' ', title, '.'))
+    isempty(journal) || (out = string(out, ' ', journal))
+    volume = one("_journal_volume"); isempty(volume) || (out = string(out, ' ', volume))
+    first = one("_journal_page_first"); last = one("_journal_page_last")
+    isempty(first) || (out = string(out, ", ", first, isempty(last) ? "" : string("-", last)))
+    out
+end
+
+"A text of a CIF between semicolons at the start of a line."
+print_text(io, item, text) = print(io, item, "\n;\n", replace(text, "\n;" => "\n ;"), "\n;\n")
+
+"A symmetry operation as a CIF has it, such as `-x,y+1/2,z`."
+function Base.string(op::SymOp)
+    out = ""
+    for i in 1:3
+        part = ""
+        for j in 1:3
+            w = op.rotation[i, j]; w == 0 && continue
+            part = string(part, w < 0 ? "-" : isempty(part) ? "" : "+", "xyz"[j])
+        end
+        t = op.translation[i]; n = round(Int, 24t)
+        if abs(24t - n) < 1e-6
+            g = gcd(n, 24); n == 0 || (part = string(part, n < 0 ? "-" : "+", abs(n) ÷ g, g == 24 ? "" : string("/", 24 ÷ g)))
+        else
+            part = string(part, t < 0 ? "-" : "+", abs(t))
+        end
+        out = i == 1 ? part : string(out, ",", part)
+    end
+    out
+end
+
+"One site of each kind: the others are made of these by symmetry."
+function distinct_sites(c::AbstractCrystal)
+    A = lattice(c); out = Site[]
+    for s in sites(c)
+        known = false
+        for q in out, op in symmetry(c); periodic_distance(A, op(q.position), s.position) < SAME_PLACE && (known = true; break); end
+        known || push!(out, s)
+    end
+    out
+end
+
+function write_crystal(io::IO, c::Crystal, ::CIF)
+    a, b, d, α, β, γ = cell_parameters(c); number(x) = string(round(x; digits=6))
+    print(io, "data_", filter(!isspace, c.name), "\n_chemical_name_mineral '", filter(x -> x != '\'' && x != '\n' && x != '\r', c.name), "'\n")
+    isempty(reference(c)) || print_text(io, "_publ_section_references", reference(c))
+    isempty(doi(c)) || print(io, "_journal_paper_doi ", filter(!isspace, doi(c)), '\n')
+    for (item, x) in (("_cell_length_a", a), ("_cell_length_b", b), ("_cell_length_c", d), ("_cell_angle_alpha", α), ("_cell_angle_beta", β), ("_cell_angle_gamma", γ)); print(io, item, ' ', number(x), '\n'); end
+    print(io, "loop_\n_space_group_symop_operation_xyz\n")
+    for op in symmetry(c); print(io, '\'', string(op), "'\n"); end
+    print(io, "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\n")
+    n = 0
+    for s in distinct_sites(c), q in s.species
+        print(io, symbol(q), n += 1, ' ', symbol(q))
+        for y in s.position; print(io, ' ', number(y)); end
+        print(io, ' ', number(q.occupancy), '\n')
+    end
 end

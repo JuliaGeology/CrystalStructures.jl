@@ -4,7 +4,9 @@
 /Manifest*.toml
 /docs/Manifest*.toml
 /docs/build/
+/docs/src/browser/
 /references
 /notes
+NOTES.md
 PROGRESS.md
 VALIDATION.md

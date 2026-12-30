@@ -15,23 +15,55 @@ struct Contact
 end
 
 """
-    contacts(crystal; tolerance = 1.15) -> Vector{Contact}
+    ContactRule
 
-The pairs of atoms to join by a line in a drawing, each once: those no further apart than `tolerance` times the sum of their covalent radii.
+Which atoms of a crystal to join: [`RadiusRule`](@ref) or [`DistanceRule`](@ref). A rule of your own needs a method of `CrystalStructures.limit(rule, a::Site, b::Site)`, the largest distance (Å) at which two sites are joined, and may have one of `CrystalStructures.prune(rule, crystal, pairs)`, which leaves out some of the pairs found.
+"""
+abstract type ContactRule end
+
+"""
+    RadiusRule(tolerance = 1.2)
+
+Join atoms no further apart than `tolerance` times the sum of their covalent radii.
 
 In a crystal with anions, one of the two has to be an anion, or both be elements that can be (S in pyrite). An element that can be an anion counts as a cation where it is joined to a stronger one: S to O in a sulphate, C to O in a carbonate.
 This is a rule for drawing. It says nothing of how strong a bond is.
 """
-function contacts(c::Crystal; tolerance::Float64=1.15)
-    near = neighbours(c, tolerance); anion = anions(c, near)
+struct RadiusRule <: ContactRule
+    tolerance::Float64
+end
+RadiusRule() = RadiusRule(1.2)
+
+"""
+    DistanceRule(distance)
+
+Join all atoms no further apart than `distance` (Å).
+"""
+struct DistanceRule <: ContactRule
+    distance::Float64
+end
+
+limit(r::RadiusRule, a::Site, b::Site) = r.tolerance * (radius(a) + radius(b))
+limit(r::DistanceRule, ::Site, ::Site) = r.distance
+
+prune(::ContactRule, c, near) = near
+function prune(::RadiusRule, c, near)
+    anion = anions(c, near)
     any(anion) || return near
-    able = [anion_strength(atomic_number(main_species(s))) > 0 for s in c.sites]
+    able = [anion_strength(atomic_number(main_species(s))) > 0 for s in sites(c)]
     filter(p -> anion[p.i] || anion[p.j] || (able[p.i] && able[p.j]), near)
 end
 
+"""
+    contacts(crystal, rule = RadiusRule()) -> Vector{Contact}
+
+The pairs of atoms that a [`ContactRule`](@ref) joins, each once.
+"""
+contacts(c::AbstractCrystal, rule::ContactRule=RadiusRule()) = prune(rule, c, neighbours(c, rule))
+
 "Which sites hold an anion: an element that can be one, and is not joined to a stronger one."
-function anions(c::Crystal, near::Vector{Contact})
-    χ = [anion_strength(atomic_number(main_species(s))) for s in c.sites]
+function anions(c::AbstractCrystal, near::Vector{Contact})
+    χ = [anion_strength(atomic_number(main_species(s))) for s in sites(c)]
     out = χ .> 0
     for p in near
         χ[p.i] > χ[p.j] ? (out[p.j] = false) : χ[p.j] > χ[p.i] ? (out[p.i] = false) : nothing
@@ -41,20 +73,20 @@ end
 
 radius(s::Site) = (r = COVALENT_RADIUS[main_species(s).number]; isnan(r) ? 1.5 : r)
 
-"All pairs of atoms within `tolerance` times the sum of their radii, each once."
-function neighbours(c::Crystal, tolerance::Float64)
-    A = c.lattice; B = inv(A); r = [radius(s) for s in c.sites]; out = Contact[]
-    isempty(r) && return out
-    reach = 2 * tolerance * maximum(r)
+"All pairs of atoms within the limit of a rule, each once."
+function neighbours(c::AbstractCrystal, rule::ContactRule)
+    A = lattice(c); B = inv(A); S = sites(c); out = Contact[]
+    isempty(S) && return out
+    reach = maximum(limit(rule, a, b) for a in S, b in S)
     # cells to search: those that a sphere of radius `reach` around any point of the cell can touch
     n = ntuple(k -> ceil(Int, reach * norm(B[k, :])) + 1, Val(3))
-    for i in eachindex(c.sites), j in i:length(c.sites)
-        near = round.(Int, c.sites[i].position - c.sites[j].position)
+    for i in eachindex(S), j in i:length(S)
+        near = round.(Int, S[i].position - S[j].position); most = limit(rule, S[i], S[j])
         for w in -n[3]:n[3], v in -n[2]:n[2], u in -n[1]:n[1]
             shift = near + SVector{3,Int}(u, v, w)
             i == j && (iszero(shift) || upright(shift) != shift) && continue        # a site and its own image: one of the two directions
-            d = norm(A * (c.sites[j].position + shift - c.sites[i].position))
-            0.1 < d <= tolerance * (r[i] + r[j]) && push!(out, Contact(i, j, shift, d))
+            d = norm(A * (S[j].position + shift - S[i].position))
+            0.1 < d <= most && push!(out, Contact(i, j, shift, d))
         end
     end
     out
@@ -80,43 +112,80 @@ struct Drawing
 end
 
 """
-    drawing(crystal; cells = (1, 1, 1), tolerance = 1.15, complete = true, polyhedra = true) -> Drawing
+    drawing(crystal; cells = (1, 1, 1), rule = RadiusRule(), complete = true, polyhedra = true) -> Drawing
 
-The atoms in a block of `cells` along each axis, those on all its faces included, and what joins them. With `complete`, the anions around each cation of the block are drawn even if they lie outside. `polyhedra` are made for cations with at least four anions.
+The atoms in a block of `cells` along each axis, those on all its faces included, and what `rule` joins (see [`ContactRule`](@ref)). With `complete`, the anions around each cation of the block are drawn even if they lie outside. `polyhedra` are made for cations with at least four anions.
 """
-function drawing(c::Crystal; cells::NTuple{3,Int}=(1, 1, 1), tolerance::Float64=1.15, complete::Bool=true, polyhedra::Bool=true)
+function drawing(c::AbstractCrystal; cells::NTuple{3,Int}=(1, 1, 1), rule::ContactRule=RadiusRule(), complete::Bool=true, polyhedra::Bool=true)
     all(>(0), cells) || throw(ArgumentError("there has to be at least one cell along each axis"))
-    A = c.lattice; near = neighbours(c, tolerance); anion = anions(c, near); joined = contacts(c; tolerance)
-    partners = [Tuple{Int,SVector{3,Int}}[] for _ in c.sites]
-    for p in joined; push!(partners[p.i], (p.j, p.shift)); push!(partners[p.j], (p.i, -p.shift)); end
-    positions = SVector{3,Float64}[]; sites = Int[]; shifts = SVector{3,Int}[]; index = Dict{Tuple{Int,SVector{3,Int}},Int}()
-    function add(i, shift)
-        haskey(index, (i, shift)) && return
-        push!(positions, A * (c.sites[i].position + shift)); push!(sites, i); push!(shifts, shift); index[(i, shift)] = length(sites)
-        return
-    end
-    for i in eachindex(c.sites)
-        x = c.sites[i].position; ε = 1e-3
+    chosen = Tuple{Int,SVector{3,Int}}[]; ε = 1e-3
+    for i in eachindex(sites(c))
+        x = sites(c)[i].position
         for w in -1:cells[3], v in -1:cells[2], u in -1:cells[1]
             y = x + SVector{3,Int}(u, v, w)
-            all(k -> -ε <= y[k] <= cells[k] + ε, 1:3) && add(i, SVector{3,Int}(u, v, w))
+            all(k -> -ε <= y[k] <= cells[k] + ε, 1:3) && push!(chosen, (i, SVector{3,Int}(u, v, w)))
         end
     end
-    inside = length(sites); mixed = any(anion)
+    joined_up(c, chosen, cell_edges(lattice(c), cells), rule, complete, polyhedra)
+end
+
+"""
+    drawing(piece; rule = RadiusRule(), complete = false, polyhedra = false) -> Drawing
+
+The atoms of a piece of a crystal, and the edges of its region if that is a [`Convex`](@ref).
+"""
+drawing(p::Piece; rule::ContactRule=RadiusRule(), complete::Bool=false, polyhedra::Bool=false) =
+    joined_up(p.crystal, [(a.site, a.cell) for a in atoms(p)], region_edges(p.region), rule, complete, polyhedra)
+
+drawing(s::Slab; kw...) = drawing(Piece(s); kw...)
+
+"""
+    drawing(aggregate; ...) -> Drawing
+
+The pieces of an aggregate, with nothing joined between them.
+"""
+function drawing(x::Aggregate; kw...)
+    out = Drawing(SVector{3,Float64}[], Int[], Tuple{Int,Int}[], Tuple{SVector{3,Float64},SVector{3,Float64}}[], Polyhedron[]); before = 0
+    for p in x.pieces
+        d = drawing(p; kw...); n = length(out.sites)
+        append!(out.positions, d.positions); append!(out.sites, d.sites .+ before); append!(out.edges, d.edges)
+        for (i, j) in d.bonds; push!(out.bonds, (i + n, j + n)); end
+        for q in d.polyhedra; push!(out.polyhedra, Polyhedron(q.atom + n, q.faces)); end
+        before += length(sites(p))
+    end
+    out
+end
+
+region_edges(::Region) = Tuple{SVector{3,Float64},SVector{3,Float64}}[]
+region_edges(r::Convex) = [(f[k], f[k == length(f) ? 1 : k + 1]) for f in faces(r) for k in eachindex(f)]
+
+"The drawing of the atoms `chosen`, by site and cell."
+function joined_up(c::AbstractCrystal, chosen, edges, rule, complete, polyhedra)
+    A = lattice(c); S = sites(c); near = neighbours(c, rule); anion = anions(c, near); joined = prune(rule, c, near)
+    partners = [Tuple{Int,SVector{3,Int}}[] for _ in S]
+    for p in joined; push!(partners[p.i], (p.j, p.shift)); push!(partners[p.j], (p.i, -p.shift)); end
+    positions = SVector{3,Float64}[]; site = Int[]; shifts = SVector{3,Int}[]; index = Dict{Tuple{Int,SVector{3,Int}},Int}()
+    function add(i, shift)
+        haskey(index, (i, shift)) && return
+        push!(positions, A * (S[i].position + shift)); push!(site, i); push!(shifts, shift); index[(i, shift)] = length(site)
+        return
+    end
+    for (i, shift) in chosen; add(i, shift); end
+    inside = length(site); mixed = any(anion)
     if complete && mixed
-        for k in 1:inside; anion[sites[k]] || for (j, s) in partners[sites[k]]; anion[j] && add(j, shifts[k] + s); end; end
+        for k in 1:inside; anion[site[k]] || for (j, s) in partners[site[k]]; anion[j] && add(j, shifts[k] + s); end; end
     end
     bonds = Tuple{Int,Int}[]; shapes = Polyhedron[]
-    for k in eachindex(sites)
+    for k in eachindex(site)
         corners = SVector{3,Float64}[]; whole = true
-        for (j, s) in partners[sites[k]]
+        for (j, s) in partners[site[k]]
             m = get(index, (j, shifts[k] + s), 0)
             m > k && push!(bonds, (k, m))
             anion[j] && (m == 0 ? (whole = false) : push!(corners, positions[m]))
         end
-        polyhedra && whole && !anion[sites[k]] && length(corners) >= 4 && (faces = hull(corners); isempty(faces) || push!(shapes, Polyhedron(k, faces)))
+        polyhedra && whole && !anion[site[k]] && length(corners) >= 4 && (faces = hull(corners); isempty(faces) || push!(shapes, Polyhedron(k, faces)))
     end
-    Drawing(positions, sites, bonds, cell_edges(A, cells), shapes)
+    Drawing(positions, site, bonds, edges, shapes)
 end
 
 "The edges of a block of cells."
@@ -168,10 +237,12 @@ function site_color(s::Site)
 end
 
 """
-    crystalplot(crystal; cells = (1, 1, 1), bonds = true, polyhedra = true, edges = true, complete = true, tolerance = 1.15, atomscale = 0.35)
+    crystalplot(crystal; cells = (1, 1, 1), bonds = true, polyhedra = true, edges = true, complete = true, rule = RadiusRule(), atomscale = 0.35)
     crystalplot!(axis, crystal; ...)
 
 Draw a crystal with Makie, which has to be loaded (`using GLMakie` or `CairoMakie`). Atoms are spheres of `atomscale` times their covalent radius. A site shared by several elements has the mean of their colours. See [`drawing`](@ref) for the other options.
+
+A finite piece, a slab or an aggregate is drawn with the edges of its region, and without polyhedra unless you ask for them.
 
 With Plots, use `plot(crystal)`.
 """

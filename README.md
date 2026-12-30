@@ -1,35 +1,85 @@
 # CrystalStructures
 
-[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://brenhinkeller.github.io/CrystalStructures.jl/stable/)
-[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://brenhinkeller.github.io/CrystalStructures.jl/dev/)
-[![Build Status](https://github.com/brenhinkeller/CrystalStructures.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/brenhinkeller/CrystalStructures.jl/actions/workflows/CI.yml?query=branch%3Amain)
-[![Coverage](https://codecov.io/gh/brenhinkeller/CrystalStructures.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/brenhinkeller/CrystalStructures.jl)
+[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://JuliaGeology.github.io/CrystalStructures.jl/dev/)
+[![Build Status](https://github.com/JuliaGeology/CrystalStructures.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/JuliaGeology/CrystalStructures.jl/actions/workflows/CI.yml?query=branch%3Amain)
+[![Coverage](https://codecov.io/gh/JuliaGeology/CrystalStructures.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/JuliaGeology/CrystalStructures.jl)
 
-Structures of crystals in Julia: reading structure files, planes and symmetry, and drawing. Early days: names may still change.
+Crystal structures in Julia, with a focus on naturally occurring minerals.
 
+Most of the package is designed to be statically compilable, including to WebAssembly, enabling a [web interface](https://JuliaGeology.github.io/CrystalStructures.jl/dev/browser/index.html) for interactive structure parsing and visualization.
+
+## Acknowledgements and Caveats
+The code and documentation in this package is produced and maintained with the use of LLM-based tools, particularly including Claude code.
+
+## Usage
 ```julia
 using CrystalStructures
-c = read_crystal("spinel.cif")          # Crystal(Spinel, O32 Mg8 Al16 in 528.4 Å³)
-density(c)                              # 3576.8 kg/m³
-plane_spacing(c, (1, 1, 1))             # 4.668 Å
-equivalent_planes(c, (1, 1, 1))         # the four octahedral planes
+c = Crystal(:spinel)                    # one of the 256 common minerals that come with the package, see minerals()
+c = read_crystal("spinel.cif")          # or a file: CIF or POSCAR
 
+# Properties of the crystal
+reference(c), doi(c)                    # the paper that the structure is from
+density(c)                              # 3576.8 kg/m³
+spacing(c, Plane(1, 1, 1))              # 4.668 Å
+equivalents(c, Plane(1, 1, 1))          # the four octahedral planes
+
+# Operations on the crystal
+c * (2, 2, 1)                           # a supercell, or a change of basis: c * [1 1 0; -1 1 0; 0 0 1]
+
+# Plotting
 using GLMakie                           # or CairoMakie
 crystalplot(c; cells=(1, 1, 1))         # atoms, bonds, coordination polyhedra and the cell
-
+# or
 using Plots
 plot(c)                                 # a simpler picture
 ```
 
-- **Shared sites.** A `Site` has a list of `Species`, each an element and its share, as minerals need: a third of the tetrahedral Mg of this spinel is Al.
-- **Small programs.** The package needs only StaticArrays, and what it does has types known in advance, so programs that use it compile with [`juliac --trim=safe`](https://github.com/JuliaLang/JuliaC.jl) and [StaticRuntime.jl](https://github.com/brenhinkeller/StaticRuntime.jl). `test/compile/run.jl` checks both.
-- **Other packages.** With AtomsBase loaded, `FastSystem(crystal)` and `Crystal(system)` convert. AtomsBase has one element at each place, so a shared site has to be allowed with `shared = :main`. The drawing and AtomsBase extensions are not meant for trimmed programs.
+## Advanced Usage and Notation
 
-## What it does not do yet
+A crystal is a motif repeated on a lattice: *ρ*(**x**) = Σ**ₙ** Σⱼ **o**ⱼ δ(**x** − *A*(**n** + **x**ⱼ)). The columns of *A* are the axes of the cell, **n** runs over all triples of integers, **x**ⱼ are the sites, and **o**ⱼ is the share of each element on a site.
 
-- CIF is the only format, in version 1.1. The file has to list its symmetry operations; a space group that is only named is an error.
-- Symmetry is read, not found.
-- Displacements of atoms (thermal ellipsoids) are not read.
-- Lines between atoms are a rule for drawing, from covalent radii, and say nothing of bond strength.
+Here `c`, `a` and `b` are crystals, `M` is a 3 × 3 matrix of integers, `F` and `ε` are 3 × 3 matrices, `v` is a Cartesian vector, and `Ω` is a region of space. Lengths are in Å and angles in degrees.
 
-Checks against numbers from elsewhere are listed in `VALIDATION.md`.
+| Code | Mathematics | Meaning |
+|---|---|---|
+| `c * (2, 2, 1)` | *A* → *A* diag(2, 2, 1) | Make a supercell: repeat the cell of `c` 2, 2 and 1 times along its axes a, b and c |
+| `c * M` | *A* → *A M* | Change the basis of `c`: the columns of `M` are the new axes in terms of the old ones. If \|det `M`\| > 1, this is a supercell |
+| `F * c` | *A* → *F A* | Apply the linear map `F` to `c` |
+| `rotation(axis, angle) * c` | *F* = *R* | Rotate `c` by `angle` degrees about the Cartesian vector `axis` |
+| `rotation(c, Direction(u, v, w), angle) * c` | *F* = *R* | Rotate `c` by `angle` degrees about its own direction [*uvw*]; with a `Plane`, about the normal of that plane |
+| `(I + ε) * c` | *F* = *I* + *ε* | Strain `c` by the tensor `ε`; the atoms move with the cell |
+| `2I * c` | *F* = 2*I* | Scale `c` to twice its size in every direction |
+| `c + v`, `c - v` | *ρ*(**x** ∓ **v**) | Move `c` by `v`, or by `-v` |
+| `2a + b` | Σₖ *w*ₖ *ρ*ₖ | Mix `a` and `b` in the proportions 2 : 1, counted in formula units; this makes a `Mixture`, not yet a crystal |
+| `Crystal(2a + b)`, `solid_solution(a => 2, b => 1)` | **o**ⱼ = Σₖ *x*ₖ **o**ⱼ⁽ᵏ⁾, *x*ₖ = *w*ₖ / Σ *w* | Make the average crystal of that mixture: the cell, positions and site shares are the averages of those of `a` and `b` |
+| `rand(c)`, `rand(rng, c, n)` | a sample whose mean is **o**ⱼ | Put a definite element, or none, on each shared site of `c`; with `n`, make `n` such crystals, using the random number generator `rng` |
+| `form(c, Plane(h, k, l) => d, ...)` | Ω = {**x** : **n**ᵢ · **x** < *d*ᵢ} | Make the region bounded by the faces (*hkl*) of `c`, and all faces equivalent to them by symmetry, at distance `d` from the origin |
+| `Convex(c, Plane(h, k, l) => d, ...)` | the same | Make the region bounded by only the planes given, each at its distance `d` |
+| `Convex(c)` | *A* [0, 1)³ | Make the region that is the unit cell of `c` |
+| `Ball(r, center)` | \|**x** − **x**₀\| < *r* | Make a ball of radius `r` about `center`, by default the origin |
+| `Ω₁ ∩ Ω₂`, `Ω₁ ∪ Ω₂` | Ω₁ ∩ Ω₂, Ω₁ ∪ Ω₂ | Make the region that is in both `Ω₁` and `Ω₂`, or in either |
+| `F * Ω`, `Ω + v` | *F* Ω, Ω + **v** | Apply the linear map `F` to `Ω`, or move `Ω` by `v`; both work for a `Piece` as well |
+| `c ∩ Ω` | 1_Ω(**x**) *ρ*(**x**) | Cut out the `Piece` of `c` that lies in `Ω` |
+| `intersect(c, Ω; whole=["C"])` | | Do the same, but keep each C together with the atoms joined to it, such as a CO₃ group |
+| `atoms(c ∩ Ω)` | the terms of the sum in Ω | Go through the atoms of `c` in `Ω` one by one, without storing them |
+| `Slab(c, Plane(h, k, l), t; offset)` | 0 ≤ **n** · **x** − *z*₀ < *t* | Cut a layer of thickness `t` from `c` along the planes (*hkl*), starting `offset` from the origin. It repeats in two directions |
+| `terminations(c, Plane(h, k, l))` | | List the values of `offset` that cut `c` between two layers of atoms, and the width of each gap |
+| `s * (2, 3)`, `Crystal(s; vacuum=15)` | | Repeat the cell of the slab `s` 2 and 3 times along its axes; make a crystal of such slabs with 15 Å of empty space between them |
+| `p₁ ∪ p₂`, `union(pieces...)` | *ρ*₁ + *ρ*₂ | Put pieces together to an `Aggregate`, such as a twin or a rock; every piece keeps all its atoms |
+| `clashes(p₁ ∪ p₂)` | | List the atoms of different pieces that are too close to each other |
+| `voronoi(Ω, centers; gap)` | {**x** ∈ Ω : \|**x** − **x**ᵢ\| < \|**x** − **x**ⱼ\| for all *j*} | Divide `Ω` into grains, one around each of `centers`, with an empty `gap` between them |
+| `rotation(rng)` | | Make a random rotation, all orientations equally likely |
+| `Plane(h, k, l)` | (*hkl*) | The lattice planes with the indices `h`, `k`, `l` |
+| `Direction(u, v, w)` | [*uvw*] | The direction `u` a + `v` b + `w` c along the axes |
+| `equivalents(c, p)` | {*hkl*}, ⟨*uvw*⟩ | List all planes or directions that the symmetry of `c` makes equal to `p`; opposite ones count once, or twice with `opposites=true` |
+| `cartesian(c, Direction(u, v, w))` | *A* **u** | The Cartesian vector of [*uvw*] in `c` (Å) |
+| `cartesian(c, Plane(h, k, l))` | *A*⁻ᵀ **h** | The reciprocal vector of (*hkl*) in `c` (1/Å), along the normal of the plane |
+| `op(x)` | *W* **x** + **w** | Apply the symmetry operation `op`, one of `symmetry(c)`, to the fractional coordinates `x` |
+
+A number times a crystal is an amount (`2a`), a matrix times a crystal acts in space (`2I * a`). Maps from the left and cells from the right can be done in either order: `(F * c) * M` is `F * (c * M)`.
+
+## Citing structures
+
+A structure is someone's measurement. Every `Crystal` has the `reference` and (when available) the `doi` of its source paper. These are read from the `.cif` file, stay when you change or convert the crystal, and are written with it. Please cite that paper when you use a structure.
+
+The 256 files in `data` are from the [Crystallography Open Database](https://www.crystallography.net) (COD), unchanged. COD [offers its records under CC0](https://www.crystallography.net/archives/2024/talks/NOBUGS-Talk/slides2-policy.pdf) (slide 9), and the files ask for "proper attribution to the journal article". Most came to COD from the American Mineralogist Crystal Structure Database (Downs & Hall-Wallace, 2003, American Mineralogist 88, 247).
