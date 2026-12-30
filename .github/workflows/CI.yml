@@ -46,6 +46,25 @@ jobs:
           files: lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
+  compile:
+    name: Compiled program - ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: trim
+            version: '1.13'
+          - mode: static
+            version: 'pre'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v2
+      - run: julia test/compile/run.jl ${{ matrix.mode }}
   docs:
     name: Documentation
     runs-on: ubuntu-latest

@@ -1,0 +1,34 @@
+module MakieExt
+
+using CrystalStructures, Makie
+using CrystalStructures: radius, site_color
+using Makie.GeometryBasics: GLTriangleFace
+import CrystalStructures: crystalplot, crystalplot!
+
+function crystalplot(c::Crystal; figure=(;), axis=(;), kw...)
+    f = Figure(; figure...); ax = Axis3(f[1, 1]; aspect=:data, title=c.name, viewmode=:fit, axis...)
+    hidedecorations!(ax); hidespines!(ax)
+    crystalplot!(ax, c; kw...)
+    f
+end
+
+function crystalplot!(ax, c::Crystal; cells=(1, 1, 1), bonds=true, polyhedra=true, edges=true, complete=true, tolerance=1.15, atomscale=0.35)
+    d = drawing(c; cells, complete, tolerance, polyhedra); at = Point3f.(d.positions); color = [RGBf(site_color(c.sites[i])...) for i in d.sites]
+    if !isempty(d.polyhedra)
+        points = Point3f[]; faces = GLTriangleFace[]; shade = RGBAf[]
+        for p in d.polyhedra, f in p.faces
+            n = length(points); append!(points, Point3f.(f)); append!(shade, fill(RGBAf(color[p.atom], 0.35), length(f)))
+            for k in 2:length(f)-1; push!(faces, GLTriangleFace(n + 1, n + k, n + k + 1)); end
+        end
+        mesh!(ax, points, faces; color=shade, transparency=true)
+        linesegments!(ax, [q for p in d.polyhedra for f in p.faces for k in eachindex(f) for q in (Point3f(f[k]), Point3f(f[mod1(k + 1, end)]))]; color=(:black, 0.25), linewidth=0.75)
+    end
+    if bonds && !isempty(d.bonds)          # each half in the colour of its atom
+        linesegments!(ax, [q for (i, j) in d.bonds for q in (at[i], (at[i] + at[j]) / 2, (at[i] + at[j]) / 2, at[j])]; color=[color[k] for (i, j) in d.bonds for k in (i, i, j, j)], linewidth=4)
+    end
+    edges && linesegments!(ax, [Point3f(q) for e in d.edges for q in e]; color=:gray40, linewidth=1)
+    meshscatter!(ax, at; color, markersize=[Float32(atomscale * radius(c.sites[i])) for i in d.sites])
+    ax
+end
+
+end
