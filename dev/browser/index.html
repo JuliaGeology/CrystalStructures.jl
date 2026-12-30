@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrystalStructures.jl in the browser</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5d5d5, #444); --quiet: light-dark(#5a5a5a, #aaa); --back: light-dark(#fff, #161616); }
+  body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 1200px; padding: 16px; background: var(--back); line-height: 1.45; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; } h2 { font-size: 1.05rem; margin: 20px 0 6px; }
+  p { margin: 6px 0; } .quiet { color: var(--quiet); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 10px 0; }
+  .controls input[type=number] { width: 3.6em; }
+  main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 24px; }
+  @media (max-width: 800px) { main { grid-template-columns: minmax(0, 1fr); } }
+  #view { position: relative; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; aspect-ratio: 1; }
+  #view.over { outline: 3px solid #2a78d6; }
+  canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  .axis { position: absolute; transform: translate(-50%, -50%); font-style: italic; font-weight: 600; pointer-events: none; }
+  #tip { position: absolute; pointer-events: none; background: light-dark(#fffd, #222d); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: .9rem; }
+  #error { color: light-dark(#a11, #f88); min-height: 1.4em; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; } td, th { padding: 2px 10px 2px 0; text-align: right; font-weight: normal; } th { color: var(--quiet); }
+  td:first-child, th:first-child { text-align: left; } #sites { max-height: 260px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Crystal structures in the browser</h1>
+<p class="quiet">Reads a crystal structure file and draws it, with <a href="https://github.com/JuliaGeology/CrystalStructures.jl">CrystalStructures.jl</a> compiled from Julia to WebAssembly by <a href="https://github.com/brenhinkeller/StaticRuntime.jl">StaticRuntime.jl</a>. Your file stays on your computer.</p>
+<div class="controls">
+  <label>Open a file (CIF or POSCAR) <input type="file" id="file"></label>
+  <label>or a mineral <input id="example" list="minerals" placeholder="quartz" autocomplete="off" size="16"><datalist id="minerals"></datalist></label>
+</div>
+<p id="error" role="alert"></p>
+<main>
+  <section>
+    <div id="view"><canvas id="canvas" aria-label="Drawing of the structure"></canvas><span class="axis" id="axis0">a</span><span class="axis" id="axis1">b</span><span class="axis" id="axis2">c</span><span id="tip" hidden></span></div>
+    <div class="controls">
+      <span>Cells <input type="number" id="na" value="1" min="1" max="4" aria-label="cells along a"> × <input type="number" id="nb" value="1" min="1" max="4" aria-label="cells along b"> × <input type="number" id="nc" value="1" min="1" max="4" aria-label="cells along c"></span>
+      <span>Look along <button data-along="0">a</button> <button data-along="1">b</button> <button data-along="2">c</button></span>
+      <label><input type="checkbox" id="polyhedra" checked> polyhedra</label>
+      <label><input type="checkbox" id="bonds" checked> bonds</label>
+    </div>
+    <div class="controls"><button id="png">Save picture</button> <button data-to="0">Save as CIF</button> <button data-to="1">Save as POSCAR</button></div>
+  </section>
+  <section>
+    <h2 id="name" style="margin-top:0"></h2>
+    <p id="formula"></p>
+    <p id="reference"></p>
+    <table id="numbers"></table>
+    <h2>Lattice plane</h2>
+    <div class="controls"><span>( <input type="number" id="h" value="1" aria-label="h"> <input type="number" id="k" value="1" aria-label="k"> <input type="number" id="l" value="1" aria-label="l"> )</span> <label><input type="checkbox" id="showplane"> draw it</label></div>
+    <p id="plane"></p>
+    <h2>Joined atoms</h2>
+    <table id="contacts"></table>
+    <p class="quiet">Atoms are joined where they are close for their size. This says nothing of how strong a bond is.</p>
+    <h2>Sites of the cell</h2>
+    <div id="sites"><table></table></div>
+  </section>
+</main>
+<script type="module" src="page.js"></script>
+</body>
+</html>
