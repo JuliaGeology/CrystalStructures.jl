@@ -78,7 +78,7 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: 'pre'
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - run: julia --project=docs/web -e 'using Pkg; Pkg.instantiate()'
