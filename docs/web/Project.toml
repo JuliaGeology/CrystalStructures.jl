@@ -1,0 +1,6 @@
+[deps]
+CrystalStructures = "1c45e493-99f7-4d68-bf7d-e1c18013928d"
+StaticRuntime = "d747b762-a330-4f6e-bc20-fedef305c130"
+
+[sources]
+CrystalStructures = {path = "../.."}

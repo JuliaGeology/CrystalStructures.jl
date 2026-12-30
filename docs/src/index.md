@@ -4,7 +4,7 @@ CurrentModule = CrystalStructures
 
 # CrystalStructures
 
-Documentation for [CrystalStructures](https://github.com/brenhinkeller/CrystalStructures.jl).
+Documentation for [CrystalStructures](https://github.com/JuliaGeology/CrystalStructures.jl).
 
 ```@index
 ```

@@ -74,6 +74,16 @@ jobs:
       statuses: write
     steps:
       - uses: actions/checkout@v6
+      # the page for the browser, compiled to WebAssembly (needs Julia 1.14)
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: 'pre'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: julia --project=docs/web -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=docs/web docs/web/build.jl docs/src/browser
+      - run: node docs/web/check.mjs docs/src/browser
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
