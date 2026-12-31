@@ -38,6 +38,7 @@ equivalents(c, Plane(1, 1, 1))          # the four octahedral planes
 ```julia
 c * (2, 2, 1)                              # supercell
 c * [1 1 0; -1 1 0; 0 0 1]                 # different axes
+primitive(c), conventional(c)              # the smallest cell, and the one that shows the symmetry
 rotation(c, Direction(1, 1, 1), 30) * c    # turned
 (I + ε) * c                                # strained
 c + v                                      # moved
@@ -54,6 +55,8 @@ Here `c`, `a` and `b` are crystals, `M` is a 3 × 3 matrix of integers, `F` and 
 | `c * (2, 2, 1)` | *A* → *A* diag(2, 2, 1) | Make a supercell: repeat the cell of `c` 2, 2 and 1 times along its axes a, b and c |
 | `c * M` | *A* → *A M* | Change the basis of `c`: the columns of `M` are the new axes in terms of the old ones. If \|det `M`\| > 1, this is a supercell |
 | `c * [1//2 ...]` | the same, *M* rational | The same with fractions: the new axes may be any translations of `c`, those that centre its cell too, for example to get its primitive cell |
+| `primitive(c)` | *A* → *A P* | Change to the smallest cell that repeats; `P` is `primitive_axes(c)` |
+| `conventional(c)` | the same | Change to the cell whose axes follow the listed symmetry of `c`; `P` is `conventional_axes(c)` |
 | `F * c` | *A* → *F A* | Apply the linear map `F` to `c` |
 | `rotation(axis, angle) * c` | *F* = *R* | Rotate `c` by `angle` degrees about the Cartesian vector `axis` |
 | `rotation(c, Direction(u, v, w), angle) * c` | *F* = *R* | Rotate `c` by `angle` degrees about its own direction [*uvw*]; with a `Plane`, about the normal of that plane |

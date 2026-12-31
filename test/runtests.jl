@@ -131,6 +131,39 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         @test Crystal <: AbstractStructure{3} && AbstractCrystal === AbstractStructure{3}
     end
 
+    @testset "primitive and conventional cells" begin
+        for name in Symbol.(MINERALS)          # every structure: there and back, with nothing lost
+            c = Crystal(name); p, q = primitive(c), conventional(c); r = conventional(p); n = length(point_group(c))
+            centred = count(op -> op.rotation == I, c.symmetry)
+            @test length(p.sites) * centred == length(c.sites) && volume(p) * centred ≈ volume(c) && density(p) ≈ density(c) && p.reference == c.reference
+            @test length(point_group(p)) == length(point_group(q)) == length(point_group(r)) == n && all(op -> CrystalStructures.holds(p, op), p.symmetry)
+            @test volume(q) ≈ volume(r) && length(q.sites) == length(r.sites) && det(p.lattice) > 0 && det(q.lattice) > 0 && det(r.lattice) > 0
+            @test primitive(p) === p && conventional(q) === q
+        end
+        for (name, n) in (:spinel => 4, :halite => 4, :almandine => 2, :calcite => 3, :quartz => 1, :zircon => 2, :anhydrite => 2, :albite => 2, :diopside => 2)
+            @test volume(Crystal(name)) ≈ n * volume(primitive(Crystal(name)))
+        end
+        same(a, b) = all(isapprox.(cell_parameters(a), cell_parameters(b); rtol=1e-6))
+        for name in (:halite, :spinel, :almandine, :calcite, :quartz, :zircon, :rutile, :beryl)          # cells that leave no choice come back as they were
+            c = Crystal(name); M = [1 1 0; 0 1 0; 1 0 1]
+            @test same(conventional(primitive(c)), c) && same(conventional(c * M), c) && same(conventional(rotation([1, 2, 3], 40) * primitive(c)), c)
+        end
+        m = conventional(primitive(Crystal(:diopside))); @test cell_parameters(m)[4] ≈ 90 && cell_parameters(m)[6] ≈ 90 && cell_parameters(m)[5] >= 90
+        # found from the atoms: without listed symmetry, and in a supercell
+        h = Crystal(:halite); bare = Crystal(h; symmetry=[SymOp()])
+        @test length(primitive(bare).sites) == 2 && length(primitive(bare * (2, 3, 1)).sites) == 2 && conventional(h * (2, 3, 1)).lattice ≈ h.lattice
+        @test natoms(Slab(bare, Plane(1, 1, 1), 10.0)) == natoms(Slab(h, Plane(1, 1, 1), 10.0))
+        one = Crystal(bare * (2, 1, 1); sites=[i == 1 ? Site(s.position, Species("K")) : s for (i, s) in enumerate((bare * (2, 1, 1)).sites)])
+        @test primitive(one) === one          # one other atom, and it repeats no sooner
+        # the plane keeps its spacing
+        c = Crystal(:spinel); k = primitive_axes(c)' * [1, 1, 1]; k = k .* lcm(denominator.(k)...); k = Int.(k .÷ gcd(Int.(k)...))
+        @test abs(rem(spacing(c, Plane(1, 1, 1)) / spacing(primitive(c), Plane(k...)), 1, RoundNearest)) < 1e-9
+        # an element listed twice on a site counts once
+        a = Site(zeros(SVector{3}), [Species("Fe", 0.3), Species("Mg", 0.5), Species("Fe", 0.2)])
+        @test CrystalStructures.unlike(a, a) == 0 && CrystalStructures.unlike(a, Site(zeros(SVector{3}), [Species("Fe", 0.5), Species("Mg", 0.5)])) < 1e-12
+        @test all(m -> (c = Crystal(m); all(op -> CrystalStructures.holds(c, op), c.symmetry)), (:schorl, :arfvedsonite))
+    end
+
     @testset "solid solutions" begin
         near(a, b, tolerance) = all(isapprox.(cell_parameters(a), cell_parameters(b); rtol=tolerance))
         amount(c, e) = sum(q.occupancy for s in c.sites for q in s.species if symbol(q) == e; init=0.0)

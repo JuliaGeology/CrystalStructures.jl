@@ -22,18 +22,6 @@ function Slab(c::Crystal, p::Plane, thickness::Real; offset::Real=0, whole=Strin
     Slab(c, Convex([n, -n], [offset + thickness, -offset]), hcat(u, v), zeros(SVector{3,Float64}), middles_or_none(c, whole))
 end
 
-"Fractional coordinates, as columns, of three translations that make up all those of the crystal, the ones that centre its cell too."
-function primitive_axes(c::AbstractCrystal)
-    A = lattice(c); T = [op.translation for op in symmetry(c) if op.rotation == I]; n = length(T); near = SVector{3,Float64}[]
-    for t in T, w in -1:1, v in -1:1, u in -1:1; x = t + SVector(u, v, w); norm(x) > 1e-6 && push!(near, x); end
-    sort!(near; by=x -> round(norm(A * x); digits=6)); a = near[1]
-    for b in near
-        norm(cross(a, b)) > 1e-9 || continue
-        for x in near; abs(abs(det(hcat(a, b, x))) * n - 1) < 1e-3 && return hcat(a, b, x); end          # a cell with one n-th of the volume has all
-    end
-    SMatrix{3,3,Float64,9}(I)
-end
-
 "The two shortest translations along a plane (Å) that make up all others along it, right-handed with its normal, and the distance after which the crystal repeats across it."
 function in_plane(c::AbstractCrystal, p::Plane)
     all(iszero, p.indices) && throw(ArgumentError("there is no plane (0 0 0)"))

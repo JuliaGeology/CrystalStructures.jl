@@ -11,7 +11,10 @@ end
 "Half of what two sites differ by in their elements: 0 if they hold the same, 1 if nothing is the same."
 function unlike(a::Site, b::Site)
     d = 0.0
-    for q in a.species; d += abs(q.occupancy - share(b, q.number)); end
+    for (i, q) in enumerate(a.species)          # an element may be listed twice, as Fe²⁺ and Fe³⁺
+        first = true; for j in 1:i-1; first &= a.species[j].number != q.number; end
+        first && (d += abs(share(a, q.number) - share(b, q.number)))
+    end
     for q in b.species; share(a, q.number) == 0 && (d += q.occupancy); end
     d / 2
 end
