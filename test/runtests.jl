@@ -282,6 +282,59 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         @test_throws ArgumentError voronoi(box, [[1, 2, 3], [1, 2, 3]])
     end
 
+    @testset "tilings" begin
+        # translations that centre the cell as axes
+        z = Crystal(:sphalerite); P = [1//2 0 1//2; -1//2 1//2 1//2; 0 -1//2 0]; l = z * P
+        @test length(l.sites) == 2 && density(l) ≈ density(z) && length(l.symmetry) == 24 && all(op -> CrystalStructures.holds(l, op), l.symmetry)
+        for name in (:halite, :spinel, :calcite, :quartz, :albite)
+            c = Crystal(name); M = [1 1 0; 0 1 0; 1 0 2]; a, b = c * M, c * Rational.(M)
+            @test length(a.sites) == length(b.sites) && lattice(a) ≈ lattice(b) && length(a.symmetry) == length(b.symmetry)
+            @test all(s -> any(q -> CrystalStructures.periodic_distance(a.lattice, s.position, q.position) < 1e-6 && q.species == s.species, a.sites), b.sites)
+        end
+        @test_throws ArgumentError Crystal(:quartz) * [1//2 0 0; 0 1 0; 0 0 1]
+        @test_throws ArgumentError z * [1//2 1//2 0; 1//2 1//2 0; 0 0 1]
+        # one part alone is a supercell
+        for name in (:quartz, :albite, :spinel)
+            c = Crystal(name); t = Tiling([c], ones(Int, 2, 3, 2)); d = c * (2, 3, 2)
+            @test natoms(t) == length(d.sites) && lattice(t) ≈ lattice(d) && first.(composition(t)) == first.(composition(d)) && last.(composition(t)) ≈ last.(composition(d)) && density(t) ≈ density(c) && doi(t) == c.doi && isempty(clashes(t))
+            @test all(s -> any(q -> CrystalStructures.periodic_distance(d.lattice, s.position, q.position) < 1e-6 && q.species == s.species, d.sites), sites(t))
+        end
+        # polytypes of ZnS: layers as they are, and turned by half a turn; always four neighbours at the same distance, as dense as sphalerite
+        n = normalize(z, Plane(1, 1, 1)); r = (rotation(n, 180) * l) * [-1 0 0; 0 -1 0; 0 0 1]; bond = minimum(k.distance for k in contacts(z))
+        for (pattern, hexagonal) in (([1], false), ([1, 1, 1], false), ([1, 2], true), ([1, 1, 2, 2], true), ([1, 1, 1, 2, 2, 2], true), ([1, 1, 2], false))
+            t = Tiling([l, r], pattern); k = contacts(t)
+            @test isempty(clashes(t)) && density(t) ≈ density(z) && length(k) == 2natoms(t) && all(x -> isapprox(x.distance, bond; rtol=1e-9), k)
+            @test (cell_parameters(t)[4] ≈ 90) == hexagonal
+        end
+        h = Tiling([l, r], [1, 2]); @test cell_parameters(h)[3] / cell_parameters(h)[1] ≈ sqrt(8 / 3)                      # wurtzite
+        # atoms and mass add up, whatever the pattern; positions are those of the parts
+        rng = Xoshiro(5); a = Crystal(:halite); b = Crystal(a; name="moved", sites=[Site(s.position .+ 0.17, s.species) for s in a.sites]); N = rand(rng, 1:2, 3, 2, 4)
+        t = Tiling([a, b], N); @test natoms(t) == 8 * 24 == length(collect(atoms(t))) == length(sites(t)) == length(Crystal(t).sites) && density(t) ≈ density(a)
+        @test all(x -> CrystalStructures.periodic_distance(lattice(t), inv(lattice(t)) * x.position, sites(t)[x.site].position) < 1e-9, atoms(t))
+        @test all(x -> (i = Tuple(CartesianIndices(N)[x.piece]) .- 1; y = inv(a.lattice) * x.position - SVector(i); all(-1e-9 .<= y .<= 1.17)), atoms(t))
+        # clashes: the same as looking at every pair, across the ends of the box too
+        k = clashes(t); S = sites(t); kind(i) = symbol(main_species(S[i])); most = Dict(minmax(kind(x.a.site), kind(x.b.site)) => x.limit for x in k); A = lattice(t); list = collect(atoms(t)); every = 0
+        for (i, x) in enumerate(list), (j, y) in enumerate(list), u in -1:1, v in -1:1, w in -1:1
+            (i < j || i == j && (u, v, w) > (0, 0, 0)) && !(x.piece == y.piece && (u, v, w) == (0, 0, 0)) && norm(y.position + A * [u, v, w] - x.position) < get(most, minmax(kind(i), kind(j)), 0.0) && (every += 1)
+        end
+        @test length(k) == every > 0 && issorted(k; by=x -> x.distance / x.limit) && all(x -> norm(x.a.position - x.b.position) ≈ x.distance < x.limit, k)
+        # no crystal clashes with itself, those with shared and split sites included
+        @test all(name -> isempty(clashes(Tiling([Crystal(name)], [1, 1]))), minerals())
+        # layers of different thickness, and parts that are strained to fit
+        thin = Crystal(a; name="thin", lattice=a.lattice * Diagonal([1.01, 0.995, 0.8])); @test_throws ArgumentError Tiling([a, thin], [1, 2])
+        m = Tiling([a, thin], [1, 2, 2]; stretch=0.02); @test volume(m) ≈ 2.6volume(a) && natoms(m) == 24 && composition(m) == composition(a * (1, 1, 3))
+        @test_throws ArgumentError Tiling([a, thin], [1, 2]; stretch=0.005)
+        @test_throws ArgumentError Tiling([a, thin], reshape([1, 2], 2, 1, 1); stretch=0.02)       # side by side they have to be as thick
+        @test_throws ArgumentError Tiling([l, rotation(n, 180) * l], [1, 2])
+        @test_throws ArgumentError Tiling([a, Crystal(a; lattice=a.lattice * Diagonal([1, 1, -1]))], [1, 2])
+        @test_throws ArgumentError Tiling([a], [1, 2])
+        @test_throws ArgumentError Tiling([a], Int[])
+        # as other crystals
+        F = rotation([1, 2, 3], 40); @test lattice(F * t) ≈ F * lattice(t) && natoms(t * (2, 1, 1)) == 2natoms(t) && natoms(h * [1 1 0; 0 1 0; 0 0 2]) == 2natoms(h)
+        @test natoms(h ∩ Ball(12)) == natoms(Crystal(h) ∩ Ball(12)) > 0 && density(Slab(h, Plane(0, 0, 1), 2spacing(h, Plane(0, 0, 1)))) ≈ density(h) && length(drawing(h).positions) > 4
+        @test length(parse_crystal(sprint(write_crystal, h, CIF())).sites) == 4 == length(parse_crystal(sprint(write_crystal, h, POSCAR()), POSCAR()).sites) && startswith(sprint(write_crystal, h, XYZ()), "4\n") && occursin("1 × 1 × 2", string(h))
+    end
+
     @testset "XYZ" begin
         h = Crystal(:halite); text(x) = split(sprint(write_crystal, x, XYZ()), '\n'); l = text(h ∩ Ball(3))
         @test l[1] == "7" && length(l) == 10 && occursin("pbc=\"F F F\"", l[2]) && occursin(h.doi, l[2]) && l[6] == "Na 0.0 0.0 0.0 1"

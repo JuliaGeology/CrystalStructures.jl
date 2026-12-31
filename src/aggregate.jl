@@ -68,21 +68,26 @@ end
 The pairs of atoms of different pieces that are too near to each other, the worst first. The limit is `closeness` times the least distance between the same two elements inside the crystals themselves or, if they have no such pair within 4 Å, the sum of the covalent radii. At a boundary between crystals that has not settled some pairs a little below the limit are normal; much less than it means overlap.
 """
 function clashes(x::Aggregate; closeness::Real=1)
-    least = Dict{Tuple{UInt8,UInt8},Float64}(); S = sites(x); done = Crystal[]
-    for p in x.pieces
-        c = p.crystal; any(b -> b.sites == c.sites && b.name == c.name, done) && continue
-        push!(done, c); full = [sum(q -> q.occupancy, s.species) > 0.995 for s in c.sites]
+    found = Atom[]; for a in atoms(x); push!(found, a); end
+    isempty(found) && return Clash[]
+    limits, number = nearest_allowed([p.crystal for p in x.pieces], sites(x), Float64(closeness))
+    sort!(too_near(found, number, limits); by=t -> t.distance / t.limit)
+end
+
+"How near atoms may come to each other, by their kinds, and the kind of each site: the least distances inside these crystals, or where two elements do not meet there the sum of their covalent radii."
+function nearest_allowed(crystals::Vector{Crystal}, S::Vector{Site}, closeness::Float64)
+    least = Dict{Tuple{UInt8,UInt8},Float64}(); done = Crystal[]
+    for c in crystals
+        any(b -> b.sites == c.sites && b.name == c.name, done) && continue
+        push!(done, c); filled = [sum(q -> q.occupancy, s.species) for s in c.sites]
         for t in neighbours(c, DistanceRule(4.0))
-            full[t.i] && full[t.j] || continue                         # (split places are nearer than atoms can be)
+            filled[t.i] + filled[t.j] > 1.05 || continue               # (places of one split atom are nearer than two atoms can be)
             a, b = minmax(main_species(c.sites[t.i]).number, main_species(c.sites[t.j]).number)
             least[(a, b)] = min(get(least, (a, b), Inf), t.distance)
         end
     end
-    found = Atom[]; for a in atoms(x); push!(found, a); end
-    isempty(found) && return Clash[]
     kind = [main_species(s).number for s in S]; kinds = sort!(unique(kind)); number = [searchsortedfirst(kinds, z) for z in kind]
-    limits = [closeness * (1 - 1e-6) * get(least, minmax(y, z), covalent(y) + covalent(z)) for y in kinds, z in kinds]
-    sort!(too_near(found, number, limits); by=t -> t.distance / t.limit)
+    [closeness * (1 - 1e-6) * get(least, minmax(y, z), covalent(y) + covalent(z)) for y in kinds, z in kinds], number
 end
 
 "Pairs of atoms of different pieces nearer than the limit for their kinds, `number[site]`. They are sorted into cubes as wide as the largest limit: only atoms in cubes that touch can be near."

@@ -30,7 +30,7 @@ Random = "1"
 RecipesBase = "1"
 StaticArrays = "1.9"
 Unitful = "1"
-julia = "1.10.10"
+julia = "1.11"
 
 [extras]
 AtomsBase = "a963bdd2-2df7-4f54-a1ee-49d51e6be12a"

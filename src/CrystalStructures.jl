@@ -12,7 +12,7 @@ export volume, density, composition, cell_parameters, point_group
 export Miller, Plane, Direction, cartesian, spacing, equivalents
 export rotation, solid_solution, Mixture
 export Region, Convex, Ball, form, Piece, Atom, atoms, natoms
-export Slab, area, terminations, Aggregate, Clash, clashes, voronoi
+export Slab, area, terminations, Aggregate, Clash, clashes, voronoi, Tiling
 export minerals
 export FileFormat, CIF, POSCAR, XYZ, read_crystal, parse_crystal, write_crystal, CIFBlock, read_cif, parse_cif
 export ContactRule, RadiusRule, DistanceRule, Contact, contacts, Drawing, Polyhedron, drawing, crystalplot, crystalplot!
@@ -28,7 +28,8 @@ include("slab.jl")
 include("aggregate.jl")
 include("formats.jl")
 include("xyz.jl")
-include("library.jl")
 include("drawing.jl")
+include("tiling.jl")
+include("library.jl")
 
 end

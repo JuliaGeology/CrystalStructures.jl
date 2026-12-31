@@ -11,6 +11,8 @@ function (@main)(args::Vector{String})
     s = Slab(c, Plane(1, 1, 1), 10.0; offset=terminations(c, Plane(1, 1, 1))[1][1])
     println(Core.stdout, natoms(s)); println(Core.stdout, area(s)); p = rand(Xoshiro(1), c) ∩ Ball(6.0); x = p ∪ (p + [9.0, 0.0, 0.0])
     println(Core.stdout, natoms(x)); println(Core.stdout, length(clashes(x))); println(Core.stdout, length(voronoi(Convex(c), [[1.0, 1.0, 1.0], [6.0, 5.0, 4.0]])[1].corners))
+    l = c * [1//2 0 1//2; -1//2 1//2 1//2; 0 -1//2 0]; t = Tiling([l, (rotation(c, Plane(1, 1, 1), 180.0) * l) * [-1 0 0; 0 -1 0; 0 0 1]], [1, 1, 2])
+    println(Core.stdout, natoms(t)); println(Core.stdout, density(t)); println(Core.stdout, length(clashes(t))); println(Core.stdout, length(Crystal(t).sites))
     write_crystal(Core.stdout, x, XYZ())
     write_crystal(Core.stdout, c, CIF())
     return 0
