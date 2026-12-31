@@ -133,9 +133,8 @@ function isgroup(c::Crystal, ops, tolerance)
     all(a * b in known for a in turns, b in turns) || return false
     one = [ops[findfirst(op -> op.rotation == W, ops)] for W in turns]
     for a in one, b in one
-        W = a.rotation * b.rotation
-        t = a.rotation * b.translation + a.translation
-        any(op -> op.rotation == W && periodic_distance(c.lattice, op.translation, t) < 4tolerance, ops) || return false
+        ab = a * b
+        any(op -> op.rotation == ab.rotation && periodic_distance(c.lattice, op.translation, ab.translation) < 4tolerance, ops) || return false
     end
     true
 end

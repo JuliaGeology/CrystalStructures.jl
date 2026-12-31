@@ -61,6 +61,20 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         end
     end
 
+    @testset "products of symmetry operations" begin
+        screw = SymOp("-x,-y,z+1/2")
+        @test screw^2 == SymOp("x,y,z+1") && screw^0 == one(SymOp) == one(screw) && screw^-1 == inv(screw) == SymOp("-x,-y,z-1/2")
+        x = SVector(0.13, 0.29, 0.41)
+        for name in (:quartz, :calcite, :spinel, :diopside)
+            c = Crystal(name)
+            found(op) = any(o -> o.rotation == op.rotation && CrystalStructures.periodic_distance(c.lattice, o.translation, op.translation) < 1e-6, c.symmetry)
+            ops = c.symmetry[1:min(end, 48)]
+            @test all((a * b)(x) ≈ a(b(x)) for a in ops, b in ops) && all(found(a * b) for a in ops, b in ops)
+            @test all(a -> inv(a)(a(x)) ≈ x && found(inv(a)) && isapprox(a * inv(a), one(a); atol=1e-12), ops)
+        end
+        @test_throws ArgumentError inv(SymOp(SMatrix{3, 3}(2, 0, 0, 0, 1, 0, 0, 0, 1), zeros(SVector{3})))
+    end
+
     @testset "each structure" begin
         @testset "$name" for name in MINERALS
             c = read_crystal(path(name))

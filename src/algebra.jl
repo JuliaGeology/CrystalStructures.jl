@@ -96,3 +96,35 @@ function rotation(axis::AbstractVector{<:Real}, angle::Real)
     SMatrix{3, 3, Float64, 9}(1, 0, 0, 0, 1, 0, 0, 0, 1) + s * K + (1 - c) * K * K
 end
 rotation(c::AbstractCrystal, m::Miller, angle::Real) = rotation(cartesian(c, m), angle)
+
+"""
+    a * b
+    inv(a)
+    a^n
+
+Symmetry operations one after the other, undone, and repeated: `(a * b)(x)` is `a(b(x))`, and `one(SymOp)` changes nothing. Whole cells in the translation are kept, so the square of a twofold screw is a move by one cell: `SymOp("-x,-y,z+1/2")^2 == SymOp("x,y,z+1")`.
+"""
+Base.:*(a::SymOp, b::SymOp) = SymOp(a.rotation * b.rotation, a.rotation * b.translation + a.translation)
+
+function Base.inv(a::SymOp)
+    N = adjugate(a.rotation)
+    d = det3(a.rotation)
+    abs(d) == 1 || throw(ArgumentError("this operation does not keep the lattice"))
+    W = d * N
+    SymOp(W, 0.0 .- W * a.translation)          # not -(W * t), which would make zeros negative
+end
+
+"Whether two operations have the same turn, and nearly the same translation."
+Base.isapprox(a::SymOp, b::SymOp; kw...) = a.rotation == b.rotation && isapprox(a.translation, b.translation; kw...)
+
+Base.one(::Type{SymOp}) = SymOp()
+Base.one(::SymOp) = SymOp()
+
+function Base.:^(a::SymOp, n::Integer)
+    step = n < 0 ? inv(a) : a
+    out = SymOp()
+    for _ in 1:abs(n)
+        out = out * step
+    end
+    out
+end

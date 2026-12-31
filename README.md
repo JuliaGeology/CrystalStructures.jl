@@ -93,6 +93,7 @@ Here `c`, `a` and `b` are crystals, `M` is a 3 × 3 matrix of integers, `F` and 
 | `cartesian(c, Plane(h, k, l))` | *A*⁻ᵀ **h** | The reciprocal vector of (*hkl*) in `c` (1/Å), along the normal of the plane |
 | `SpaceGroup(c)`, `SpaceGroup("P b n m")`, `SpaceGroup(62)` | | The space group of `c`; `symmetry` lists its operations |
 | `op(x)` | *W* **x** + **w** | Apply the symmetry operation `op`, one of `symmetry(c)`, to the fractional coordinates `x` |
+| `op₁ * op₂`, `inv(op)`, `op^n` | (*W*₁ *W*₂, *W*₁ **w**₂ + **w**₁), … | Combine two operations, the one on the right first; undo one; repeat one `n` times |
 
 A number times a crystal is an amount (`2a`), a matrix times a crystal acts in space (`2I * a`). Maps from the left and cells from the right can be done in either order: `(F * c) * M` is `F * (c * M)`.
 
