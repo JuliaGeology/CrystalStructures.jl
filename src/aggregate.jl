@@ -23,9 +23,21 @@ Base.:-(x::Aggregate, v::AbstractVector{<:Real}) = x + (-v)
 Base.:*(F::Map, x::Aggregate) = Aggregate([F * p for p in x.pieces])
 Base.:*(F::AbstractMatrix{<:Real}, x::Aggregate) = Map(F) * x
 Base.:*(F::UniformScaling, x::Aggregate) = Map(F.λ, 0, 0, 0, F.λ, 0, 0, 0, F.λ) * x
-sites(x::Aggregate) = (out = Site[]; for p in x.pieces; append!(out, sites(p)); end; out)
+function sites(x::Aggregate)
+    out = Site[]
+    for p in x.pieces
+        append!(out, sites(p))
+    end
+    out
+end
 "The volumes of the pieces, added up: where two overlap it counts twice, as the atoms there do."
-volume(x::Aggregate) = (v = 0.0; for p in x.pieces; v += volume(p); end; v)
+function volume(x::Aggregate)
+    v = 0.0
+    for p in x.pieces
+        v += volume(p)
+    end
+    v
+end
 reference(x::Aggregate) = join(unique!([cite(p.crystal) for p in x.pieces if !isempty(cite(p.crystal))]), " / ")
 doi(::Aggregate) = ""
 Base.show(io::IO, x::Aggregate) = print(io, "Aggregate of ", length(x.pieces), " pieces (", join(unique!([p.crystal.name for p in x.pieces]), ", "), ") with ", natoms(x), " atoms")
@@ -47,10 +59,14 @@ function onward(x::AllAtoms, k, from, state, before)
     while true
         next = iterate(from, state)
         if next !== nothing
-            a = next[1]; return Atom(a.position, a.site + before, a.cell, k), (k, from, next[2], before)
+            a = next[1]
+            return Atom(a.position, a.site + before, a.cell, k), (k, from, next[2], before)
         end
         k == length(x.pieces) && return nothing
-        before += length(sites(x.pieces[k])); k += 1; from = atoms(x.pieces[k]); state = (0, 1)
+        before += length(sites(x.pieces[k]))
+        k += 1
+        from = atoms(x.pieces[k])
+        state = (0, 1)
     end
 end
 
@@ -68,7 +84,10 @@ end
 The pairs of atoms of different pieces that are too near to each other, the worst first. The limit is `closeness` times the least distance between the same two elements inside the crystals themselves or, if they have no such pair within 4 Å, the sum of the covalent radii. At a boundary between crystals that has not settled some pairs a little below the limit are normal; much less than it means overlap.
 """
 function clashes(x::Aggregate; closeness::Real=1)
-    found = Atom[]; for a in atoms(x); push!(found, a); end
+    found = Atom[]
+    for a in atoms(x)
+        push!(found, a)
+    end
     isempty(found) && return Clash[]
     limits, number = nearest_allowed([p.crystal for p in x.pieces], sites(x), Float64(closeness))
     sort!(too_near(found, number, limits); by=t -> t.distance / t.limit)
@@ -76,38 +95,60 @@ end
 
 "How near atoms may come to each other, by their kinds, and the kind of each site: the least distances inside these crystals, or where two elements do not meet there the sum of their covalent radii."
 function nearest_allowed(crystals::Vector{Crystal}, S::Vector{Site}, closeness::Float64)
-    least = Dict{Tuple{UInt8,UInt8},Float64}(); done = Crystal[]
+    least = Dict{Tuple{UInt8, UInt8}, Float64}()
+    done = Crystal[]
     for c in crystals
         any(b -> b.sites == c.sites && b.name == c.name, done) && continue
-        push!(done, c); filled = [sum(q -> q.occupancy, s.species) for s in c.sites]
+        push!(done, c)
+        filled = [sum(q -> q.occupancy, s.species) for s in c.sites]
         for t in neighbours(c, DistanceRule(4.0))
             filled[t.i] + filled[t.j] > 1.05 || continue               # (places of one split atom are nearer than two atoms can be)
             a, b = minmax(main_species(c.sites[t.i]).number, main_species(c.sites[t.j]).number)
             least[(a, b)] = min(get(least, (a, b), Inf), t.distance)
         end
     end
-    kind = [main_species(s).number for s in S]; kinds = sort!(unique(kind)); number = [searchsortedfirst(kinds, z) for z in kind]
+    kind = [main_species(s).number for s in S]
+    kinds = sort!(unique(kind))
+    number = [searchsortedfirst(kinds, z) for z in kind]
     [closeness * (1 - 1e-6) * get(least, minmax(y, z), covalent(y) + covalent(z)) for y in kinds, z in kinds], number
 end
 
 "Pairs of atoms of different pieces nearer than the limit for their kinds, `number[site]`. They are sorted into cubes as wide as the largest limit: only atoms in cubes that touch can be near."
 function too_near(found::Vector{Atom}, number::Vector{Int}, limits::Matrix{Float64})
-    wide = maximum(limits); low, high = EVERYWHERE, -EVERYWHERE; out = Clash[]
-    for a in found; low = min.(low, a.position); high = max.(high, a.position); end
-    n = floor.(Int, (high - low) / wide) .+ 3; keys = zeros(Int, length(found))
-    for (i, a) in enumerate(found); k = floor.(Int, (a.position - low) / wide) .+ 1; keys[i] = k[1] + n[1] * (k[2] + n[2] * k[3]); end
-    order = sortperm(keys); found = found[order]; keys = keys[order]
+    wide = maximum(limits)
+    low, high = EVERYWHERE, -EVERYWHERE
+    out = Clash[]
+    for a in found
+        low = min.(low, a.position)
+        high = max.(high, a.position)
+    end
+    n = floor.(Int, (high - low) / wide) .+ 3
+    keys = zeros(Int, length(found))
+    for (i, a) in enumerate(found)
+        k = floor.(Int, (a.position - low) / wide) .+ 1
+        keys[i] = k[1] + n[1] * (k[2] + n[2] * k[3])
+    end
+    order = sortperm(keys)
+    found = found[order]
+    keys = keys[order]
     for i in eachindex(found), w in -1:1, v in -1:1
-        a = found[i]; row = keys[i] + n[1] * (v + n[2] * w)              # three cubes in a row have neighbouring keys
+        # three cubes in a row have neighbouring keys
+        a = found[i]
+        row = keys[i] + n[1] * (v + n[2] * w)
         for j in searchsortedfirst(keys, row - 1):searchsortedlast(keys, row + 1)
-            b = found[j]; a.piece < b.piece || continue
-            d = norm(a.position - b.position); most = limits[number[a.site], number[b.site]]
+            b = found[j]
+            a.piece < b.piece || continue
+            d = norm(a.position - b.position)
+            most = limits[number[a.site], number[b.site]]
             d < most && push!(out, Clash(a, b, d, most))
         end
     end
     out
 end
-covalent(z) = (r = COVALENT_RADIUS[z]; isnan(r) ? 1.5 : r)
+function covalent(z)
+    r = COVALENT_RADIUS[z]
+    isnan(r) ? 1.5 : r
+end
 
 """
     voronoi(region, centers; gap = 0) -> Vector{Convex}
@@ -122,7 +163,8 @@ rock = union([rotation(rng) * quartz ∩ g for g in grains]...)
 Between two crystals that end on one plane some atoms come closer than they can be. A `gap` (Å) between the grains keeps them apart, and is empty space.
 """
 function voronoi(r::Convex, centers; gap::Real=0)
-    X = SVector{3,Float64}[x for x in centers]; allunique(X) || throw(ArgumentError("two centers are in the same place"))
+    X = SVector{3, Float64}[x for x in centers]
+    allunique(X) || throw(ArgumentError("two centers are in the same place"))
     out = Convex[]
     for x in X
         grain = r

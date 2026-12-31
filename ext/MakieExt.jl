@@ -9,19 +9,30 @@ block(::AbstractCrystal) = (; polyhedra=true, complete=true)
 block(::AbstractStructure) = (; polyhedra=false, complete=false)
 
 function crystalplot(c::AbstractStructure; figure=(;), axis=(;), kw...)
-    f = Figure(; figure...); ax = Axis3(f[1, 1]; aspect=:data, title=title(c), viewmode=:fit, axis...)
-    hidedecorations!(ax); hidespines!(ax)
+    f = Figure(; figure...)
+    ax = Axis3(f[1, 1]; aspect=:data, title=title(c), viewmode=:fit, axis...)
+    hidedecorations!(ax)
+    hidespines!(ax)
     crystalplot!(ax, c; kw...)
     f
 end
 
 function crystalplot!(ax, c::AbstractStructure; bonds=true, edges=true, atomscale=0.35, kw...)        # the others are for `drawing`
-    d = drawing(c; block(c)..., kw...); S = sites(c); at = Point3f.(d.positions); color = [RGBf(site_color(S[i])...) for i in d.sites]
+    d = drawing(c; block(c)..., kw...)
+    S = sites(c)
+    at = Point3f.(d.positions)
+    color = [RGBf(site_color(S[i])...) for i in d.sites]
     if !isempty(d.polyhedra)
-        points = Point3f[]; faces = GLTriangleFace[]; shade = RGBAf[]
+        points = Point3f[]
+        faces = GLTriangleFace[]
+        shade = RGBAf[]
         for p in d.polyhedra, f in p.faces
-            n = length(points); append!(points, Point3f.(f)); append!(shade, fill(RGBAf(color[p.atom], 0.35), length(f)))
-            for k in 2:length(f)-1; push!(faces, GLTriangleFace(n + 1, n + k, n + k + 1)); end
+            n = length(points)
+            append!(points, Point3f.(f))
+            append!(shade, fill(RGBAf(color[p.atom], 0.35), length(f)))
+            for k in 2:length(f)-1
+                push!(faces, GLTriangleFace(n + 1, n + k, n + k + 1))
+            end
         end
         mesh!(ax, points, faces; color=shade, transparency=true)
         linesegments!(ax, [q for p in d.polyhedra for f in p.faces for k in eachindex(f) for q in (Point3f(f[k]), Point3f(f[mod1(k + 1, end)]))]; color=(:black, 0.25), linewidth=0.75)

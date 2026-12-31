@@ -3,17 +3,17 @@
 "All translations that map the crystal onto itself, in fractional coordinates of its cell: as many as the cell holds primitive ones. Found from the atoms, not from the listed symmetry."
 function translations(c::AbstractCrystal)
     S = sites(c)
-    T = [zeros(SVector{3,Rational{Int}})]
+    T = [zeros(SVector{3, Rational{Int}})]
     isempty(S) && return T
     alike = [count(q -> unlike(s, q) < 1e-3, S) for s in S]
     n, k = findmin(alike)          # the rarest kind of site leaves the least to try
     first = S[k]
-    found = [zeros(SVector{3,Float64})]
+    found = [zeros(SVector{3, Float64})]
     for s in S
         unlike(s, first) < 1e-3 || continue
         t = s.position - first.position
         norm(t - round.(t)) > 1e-9 || continue
-        holds(c, SymOp(SMatrix{3,3,Int,9}(I), t)) && push!(found, t)
+        holds(c, SymOp(SMatrix{3, 3, Int, 9}(I), t)) && push!(found, t)
     end
     m = length(found)
     n % m == 0 || throw(ArgumentError(string("the translations of ", n, " like sites make no lattice")))
@@ -31,13 +31,13 @@ function reduced_axes(c::AbstractCrystal)
     T = translations(c)
     m = length(T)
     len(v) = norm(A * v) / m          # vectors count in steps of 1/m of the cell
-    B = SMatrix{3,3,Int,9}(m, 0, 0, 0, m, 0, 0, 0, m)
+    B = SMatrix{3, 3, Int, 9}(m, 0, 0, 0, m, 0, 0, 0, m)
     for t in T
-        B = joined(B, SVector{3,Int}(m * t))
+        B = joined(B, SVector{3, Int}(m * t))
     end
     B = reduced(len, B)
     # equally short ones are many in symmetric lattices: take them in a fixed order
-    near = SVector{3,Int}[]
+    near = SVector{3, Int}[]
     for k in -2:2, j in -2:2, i in -2:2
         (i, j, k) == (0, 0, 0) || push!(near, B * SVector(i, j, k))
     end
@@ -46,13 +46,13 @@ function reduced_axes(c::AbstractCrystal)
     for k in 1:length(near), j in 1:k-1, i in 1:j-1
         M = hcat(near[i], near[j], near[k])
         d = det3(M)
-        abs(d) == size && return SMatrix{3,3,Rational{Int},9}((sign(d) * M) .// m), m
+        abs(d) == size && return SMatrix{3, 3, Rational{Int}, 9}((sign(d) * M) .// m), m
     end
-    SMatrix{3,3,Rational{Int},9}(B .// m), m
+    SMatrix{3, 3, Rational{Int}, 9}(B .// m), m
 end
 
 "The columns of `B` made as short as they get by whole steps of each other: the shortest first, and each by those before it (Semaev 2001)."
-function reduced(len, B::SMatrix{3,3,Int,9})
+function reduced(len, B::SMatrix{3, 3, Int, 9})
     while true
         b = [B[:, 1], B[:, 2], B[:, 3]]
         sort!(b; by=len)
@@ -68,7 +68,7 @@ end
 det3(M) = dot(M[:, 1], cross(M[:, 2], M[:, 3]))
 
 "The basis of the lattice of the columns of `B` and the vector `t`, by Euclid's algorithm on one coordinate after the other."
-function joined(B::SMatrix{3,3,Int,9}, t::SVector{3,Int})
+function joined(B::SMatrix{3, 3, Int, 9}, t::SVector{3, Int})
     b = [B[:, 1], B[:, 2], B[:, 3], t]
     for k in 1:3, i in k+1:4
         while b[i][k] != 0
@@ -100,7 +100,7 @@ The axes of the primitive cell in terms of those of the crystal, as the columns 
 """
 function primitive_axes(c::AbstractCrystal)
     P, m = reduced_axes(c)
-    m == 1 ? SMatrix{3,3,Rational{Int},9}(I) : P
+    m == 1 ? SMatrix{3, 3, Rational{Int}, 9}(I) : P
 end
 
 """
@@ -114,7 +114,7 @@ function primitive(c::Crystal)
 end
 
 "The order of the turn in a symmetry operation (a mirror counts as 2, as its normal is what matters here), the turn itself, the sum of its powers, and the shortest translation along its axis."
-function turn(W::SMatrix{3,3,Int,9})
+function turn(W::SMatrix{3, 3, Int, 9})
     R = det3(W) * W
     t = tr(R)
     n = t == 3 ? 1 : t == -1 ? 2 : t == 0 ? 3 : t == 1 ? 4 : 6
@@ -124,13 +124,13 @@ function turn(W::SMatrix{3,3,Int,9})
         S += Q
         Q = Q * R
     end
-    a = zero(SVector{3,Int})
+    a = zero(SVector{3, Int})
     for k in 1:3
         iszero(a) && (a = S[:, k])
     end
     (; n, R, S, axis=div.(a, gcd(a[1], a[2], a[3])))
 end
-const Turn = @NamedTuple{n::Int, R::SMatrix{3,3,Int,9}, S::SMatrix{3,3,Int,9}, axis::SVector{3,Int}}
+const Turn = @NamedTuple{n::Int, R::SMatrix{3, 3, Int, 9}, S::SMatrix{3, 3, Int, 9}, axis::SVector{3, Int}}
 
 parallel(v, w) = iszero(cross(v, w))
 across(t::Turn, v) = iszero(t.S * v)
@@ -166,9 +166,9 @@ function along_none(G)
     acute = G[1, 2] * G[1, 3] * G[2, 3] > 1e-9
     for s in (SVector(1, 1, 1), SVector(1, -1, -1), SVector(-1, 1, -1), SVector(-1, -1, 1))
         g = (s[1] * s[2] * G[1, 2], s[1] * s[3] * G[1, 3], s[2] * s[3] * G[2, 3])
-        all(q -> acute ? q > 0 : q < 1e-6, g) && return SMatrix{3,3,Int,9}(s[1], 0, 0, 0, s[2], 0, 0, 0, s[3])
+        all(q -> acute ? q > 0 : q < 1e-6, g) && return SMatrix{3, 3, Int, 9}(s[1], 0, 0, 0, s[2], 0, 0, 0, s[3])
     end
-    SMatrix{3,3,Int,9}(I)
+    SMatrix{3, 3, Int, 9}(I)
 end
 
 """
@@ -178,7 +178,7 @@ The axes of the conventional cell in terms of those of the crystal, as the colum
 """
 function conventional_axes(c::AbstractCrystal)
     P, _ = reduced_axes(c)
-    F = SMatrix{3,3,Float64,9}(P)
+    F = SMatrix{3, 3, Float64, 9}(P)
     B = inv(F)
     A = lattice(c) * F
     G = A' * A
@@ -201,7 +201,7 @@ function conventional_axes(c::AbstractCrystal)
     end
     axes(n) = sort!(unique!([t.axis for t in turns if t.n == n]); by=order)
     two, three, four = axes(2), axes(3), axes(4)
-    small = SVector{3,Int}[]
+    small = SVector{3, Int}[]
     for k in -4:4, j in -4:4, i in -4:4
         (i, j, k) == (0, 0, 0) || push!(small, SVector(i, j, k))
     end
@@ -219,7 +219,7 @@ function conventional_axes(c::AbstractCrystal)
     else
         along_none(G), true
     end
-    whole && fits && abs(det3(old)) == abs(det3(M)) && return SMatrix{3,3,Rational{Int},9}(I)
+    whole && fits && abs(det3(old)) == abs(det3(M)) && return SMatrix{3, 3, Rational{Int}, 9}(I)
     if det3(M) < 0          # make it right-handed
         main = length(three) == 1 || length(four) == 1
         M = main ? hcat(M[:, 1], M[:, 2], -M[:, 3]) : hcat(M[:, 1], -M[:, 2], M[:, 3])

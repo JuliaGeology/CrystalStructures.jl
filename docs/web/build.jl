@@ -39,11 +39,16 @@ end
 
 rounded(x, digits) = string(round(x; digits))
 function formula(c)
-    n = sort(composition(c); by=p -> anion_strength(p[1])); share = 0      # anions last
-    all(p -> abs(p[2] - round(p[2])) < 1e-3, n) && for p in n; share = gcd(share, round(Int, p[2])); end
+    # anions last
+    n = sort(composition(c); by=p -> anion_strength(p[1]))
+    share = 0
+    all(p -> abs(p[2] - round(p[2])) < 1e-3, n) && for p in n
+        share = gcd(share, round(Int, p[2]))
+    end
     out = ""
     for (z, x) in n
-        y = x / max(share, 1); amount = abs(y - round(y)) < 1e-3 ? string(round(Int, y)) : rounded(y, 2)
+        y = x / max(share, 1)
+        amount = abs(y - round(y)) < 1e-3 ? string(round(Int, y)) : rounded(y, 2)
         out = string(out, isempty(out) ? "" : " ", symbol(z), amount == "1" ? "" : amount)
     end
     out
@@ -53,7 +58,9 @@ function site_table(c)
     out = IOBuffer()
     for (i, s) in enumerate(sites(c)), q in s.species
         print(out, i, '\t', symbol(q), '\t', rounded(q.occupancy, 3))
-        for x in s.position; print(out, '\t', rounded(mod(round(x; digits=4), 1), 4)); end
+        for x in s.position
+            print(out, '\t', rounded(mod(round(x; digits=4), 1), 4))
+        end
         print(out, '\n')
     end
     String(take!(out))
@@ -61,19 +68,22 @@ end
 
 # the distances between atoms that are joined, by the elements at the two ends
 function contact_table(c)
-    found = Tuple{UInt8,UInt8,Float64,Float64,Float64,Int}[]
+    found = Tuple{UInt8, UInt8, Float64, Float64, Float64, Int}[]
     for p in contacts(c)
-        a, b = minmax(main_species(sites(c)[p.i]).number, main_species(sites(c)[p.j]).number); d = p.distance
+        a, b = minmax(main_species(sites(c)[p.i]).number, main_species(sites(c)[p.j]).number)
+        d = p.distance
         k = findfirst(q -> q[1] == a && q[2] == b, found)
         if k === nothing
             push!(found, (a, b, d, d, d, 1))
         else
-            q = found[k]; found[k] = (a, b, min(q[3], d), q[4] + d, max(q[5], d), q[6] + 1)
+            q = found[k]
+            found[k] = (a, b, min(q[3], d), q[4] + d, max(q[5], d), q[6] + 1)
         end
     end
     out = IOBuffer()
     for q in found
-        print(out, symbol(Int(q[1])), "–", symbol(Int(q[2])), '\t', q[6], '\t', rounded(q[3], 3), '\t', rounded(q[4] / q[6], 3)); print(out, '\t', rounded(q[5], 3), '\n')
+        print(out, symbol(Int(q[1])), "–", symbol(Int(q[2])), '\t', q[6], '\t', rounded(q[3], 3), '\t', rounded(q[4] / q[6], 3))
+        print(out, '\t', rounded(q[5], 3), '\n')
     end
     String(take!(out))
 end
@@ -86,16 +96,35 @@ end
 
 function draw(text::Ptr{UInt8}, n::Int, format::Int, na::Int, nb::Int, nc::Int)
     attempt(text, n, format) do c
-        d = drawing(c; cells=(na, nb, nc)); atoms = Float64[]; edges = Float64[]; triangles = Float64[]; bonds = Int32[]; labels = IOBuffer()
+        d = drawing(c; cells=(na, nb, nc))
+        atoms = Float64[]
+        edges = Float64[]
+        triangles = Float64[]
+        bonds = Int32[]
+        labels = IOBuffer()
         for (x, i) in zip(d.positions, d.sites)
-            s = sites(c)[i]; append!(atoms, x); push!(atoms, radius(s)); append!(atoms, site_color(s))
-            for (k, q) in enumerate(s.species); print(labels, k == 1 ? "" : " + ", symbol(q)); q.occupancy > 0.999 || print(labels, ' ', rounded(q.occupancy, 2)); end
+            s = sites(c)[i]
+            append!(atoms, x)
+            push!(atoms, radius(s))
+            append!(atoms, site_color(s))
+            for (k, q) in enumerate(s.species)
+                print(labels, k == 1 ? "" : " + ", symbol(q))
+                q.occupancy > 0.999 || print(labels, ' ', rounded(q.occupancy, 2))
+            end
             print(labels, '\n')
         end
-        for (i, j) in d.bonds; push!(bonds, i - 1, j - 1); end
-        for (p, q) in d.edges; append!(edges, p); append!(edges, q); end
+        for (i, j) in d.bonds
+            push!(bonds, i - 1, j - 1)
+        end
+        for (p, q) in d.edges
+            append!(edges, p)
+            append!(edges, q)
+        end
         for p in d.polyhedra, f in p.faces, k in 2:length(f)-1
-            append!(triangles, f[1]); append!(triangles, f[k]); append!(triangles, f[k+1]); append!(triangles, site_color(sites(c)[d.sites[p.atom]]))
+            append!(triangles, f[1])
+            append!(triangles, f[k])
+            append!(triangles, f[k + 1])
+            append!(triangles, site_color(sites(c)[d.sites[p.atom]]))
         end
         drawn(atoms, String(take!(labels)), bonds, edges, triangles)
     end
@@ -103,33 +132,45 @@ end
 
 # where the plane `h ⋅ x = h ⋅ middle` cuts the edges of the block of cells, in order around the middle
 function cut(c, h, cells)
-    A = lattice(c); middle = SVector{3,Float64}(cells) / 2; corners = SVector{3,Float64}[]
+    A = lattice(c)
+    middle = SVector{3, Float64}(cells) / 2
+    corners = SVector{3, Float64}[]
     for axis in 1:3, u in 0:1, v in 0:1
         h[axis] == 0 && continue
         start = axis == 1 ? SVector(0.0, u * cells[2], v * cells[3]) : axis == 2 ? SVector(u * cells[1], 0.0, v * cells[3]) : SVector(u * cells[1], v * cells[2], 0.0)
         t = dot(h, middle - start) / h[axis]
         -1e-9 <= t <= cells[axis] + 1e-9 || continue
-        x = A * SVector{3,Float64}(start[1] + (axis == 1) * t, start[2] + (axis == 2) * t, start[3] + (axis == 3) * t)
+        x = A * SVector{3, Float64}(start[1] + (axis == 1) * t, start[2] + (axis == 2) * t, start[3] + (axis == 3) * t)
         any(y -> norm(y - x) < 1e-6, corners) || push!(corners, x)
     end
     length(corners) < 3 && return corners
-    o = A * middle; e = normalize(corners[1] - o); f = normalize(cross(inv(A)' * h, e))
+    o = A * middle
+    e = normalize(corners[1] - o)
+    f = normalize(cross(inv(A)' * h, e))
     corners[sortperm([atan(dot(x - o, f), dot(x - o, e)) for x in corners])]
 end
 
 function plane(text::Ptr{UInt8}, n::Int, format::Int, h::Int, k::Int, l::Int, na::Int, nb::Int, nc::Int)
     attempt(text, n, format) do c
         h == k == l == 0 && throw(ArgumentError("(0 0 0) is not a plane"))
-        p = Plane(h, k, l); out = IOBuffer(); polygon = Float64[]
-        for q in equivalents(c, p); print(out, '(', q.indices[1], '\u00a0', q.indices[2]); print(out, '\u00a0', q.indices[3], ")\n"); end
-        for x in cut(c, p.indices, (na, nb, nc)); append!(polygon, x); end
+        p = Plane(h, k, l)
+        out = IOBuffer()
+        polygon = Float64[]
+        for q in equivalents(c, p)
+            print(out, '(', q.indices[1], '\u00a0', q.indices[2])
+            print(out, '\u00a0', q.indices[3], ")\n")
+        end
+        for x in cut(c, p.indices, (na, nb, nc))
+            append!(polygon, x)
+        end
         planed(spacing(c, p), String(take!(out)), polygon)
     end
 end
 
 function convert_file(text::Ptr{UInt8}, n::Int, format::Int, to::Int)
     attempt(text, n, format) do c
-        out = IOBuffer(); to == 1 ? write_crystal(out, c, POSCAR()) : write_crystal(out, c, CIF())
+        out = IOBuffer()
+        to == 1 ? write_crystal(out, c, POSCAR()) : write_crystal(out, c, CIF())
         converted(String(take!(out)))
     end
 end
@@ -139,7 +180,9 @@ end
 if abspath(PROGRAM_FILE) == @__FILE__
     site = isempty(ARGS) ? (@__DIR__) : mkpath(abspath(only(ARGS)))
     if site != @__DIR__
-        for file in ("index.html", "page.js"); cp(joinpath(@__DIR__, file), joinpath(site, file); force=true); end
+        for file in ("index.html", "page.js")
+            cp(joinpath(@__DIR__, file), joinpath(site, file); force=true)
+        end
     end
     cp(joinpath(@__DIR__, "..", "..", "data"), joinpath(site, "data"); force=true)      # the structures of the package, as examples
     write(joinpath(site, "data", "minerals.json"), "[", join(['"' * String(m) * '"' for m in minerals()], ","), "]")

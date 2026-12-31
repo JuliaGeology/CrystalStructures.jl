@@ -42,7 +42,7 @@ function bond_valence(number::Integer, charge::Integer, R::Real)
     end
     NaN
 end
-bond_valence(symbol::Union{Symbol,AbstractString}, charge::Integer, R::Real) = bond_valence(atomic_number(symbol), charge, R)
+bond_valence(symbol::Union{Symbol, AbstractString}, charge::Integer, R::Real) = bond_valence(atomic_number(symbol), charge, R)
 
 """
     Valence
@@ -73,7 +73,7 @@ function valences(c::AbstractCrystal)
     for p in joined, (i, j) in ((p.i, p.j), (p.j, p.i))
         anion[j] && filled(S[j]) - oxygen[j] > 0.05 && (bare[i] = false)
     end
-    around = [Tuple{Float64,Float64}[] for _ in S]          # distance and share of each oxygen
+    around = [Tuple{Float64, Float64}[] for _ in S]          # distance and share of each oxygen
     for p in neighbours(c, DistanceRule(3.5)), (i, j) in ((p.i, p.j), (p.j, p.i))
         oxygen[j] > 0 && !anion[i] && push!(around[i], (p.distance, oxygen[j]))
     end

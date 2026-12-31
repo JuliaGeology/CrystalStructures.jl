@@ -32,8 +32,9 @@ The crystal of a system of AtomsBase that is periodic in all directions. Its sym
 """
 function CrystalStructures.Crystal(system::AbstractSystem{3}; name=get(system, :name, ""), reference=get(system, :reference, ""), doi=get(system, :doi, ""))
     all(periodicity(system)) || throw(ArgumentError("the system is not periodic in all directions"))
-    A = SMatrix{3,3,Float64}(reduce(hcat, [ustrip.(u"Å", v) for v in cell_vectors(system)])); B = inv(A)
-    Crystal(String(name), A, [Site(mod.(B * SVector{3,Float64}(ustrip.(u"Å", position(system, i))), 1.0), Species(Int(AtomsBase.atomic_number(species(system, i))))) for i in 1:length(system)]; reference=String(reference), doi=String(doi))
+    A = SMatrix{3, 3, Float64}(reduce(hcat, [ustrip.(u"Å", v) for v in cell_vectors(system)]))
+    B = inv(A)
+    Crystal(String(name), A, [Site(mod.(B * SVector{3, Float64}(ustrip.(u"Å", position(system, i))), 1.0), Species(Int(AtomsBase.atomic_number(species(system, i))))) for i in 1:length(system)]; reference=String(reference), doi=String(doi))
 end
 
 end

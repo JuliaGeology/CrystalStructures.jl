@@ -2,8 +2,8 @@
 
 "How two structures correspond: the cell `M` and the origin `shift` in which the second is most like the first, and for each site of the first that of the second (0: none), and the sites of the second without a partner."
 struct Match
-    M::SMatrix{3,3,Int,9}
-    shift::SVector{3,Float64}
+    M::SMatrix{3, 3, Int, 9}
+    shift::SVector{3, Float64}
     partner::Vector{Int}
     alone::Vector{Int}
 end
@@ -18,14 +18,23 @@ function unlike(a::Site, b::Site)
         end
         first && (d += abs(share(a, q.number) - share(b, q.number)))
     end
-    for q in b.species; share(a, q.number) == 0 && (d += q.occupancy); end
+    for q in b.species
+        share(a, q.number) == 0 && (d += q.occupancy)
+    end
     d / 2
 end
-share(s::Site, number) = (x = 0.0; for q in s.species; q.number == number && (x += q.occupancy); end; x)
+function share(s::Site, number)
+    x = 0.0
+    for q in s.species
+        q.number == number && (x += q.occupancy)
+    end
+    x
+end
 
 "The cells of lattice `B`, with axes of at most one step along each old one, whose lengths and angles are near those of `A` (within 15 % and 6°), of the same hand and size, the given one first."
 function like_cells(A, B)
-    out = SMatrix{3,3,Int,9}[]; steps = [SVector(i, j, k) for k in -1:1 for j in -1:1 for i in -1:1]
+    out = SMatrix{3, 3, Int, 9}[]
+    steps = [SVector(i, j, k) for k in -1:1 for j in -1:1 for i in -1:1]
     close(k) = [v for v in steps if abs(norm(B * v) / norm(A[:, k]) - 1) < 0.15]
     fits(u, v, i, j) = abs(angle_between(B * u, B * v) - angle_between(A[:, i], A[:, j])) < 6
     second, third = close(2), close(3)
@@ -42,35 +51,55 @@ end
 
 "The best correspondence of two crystals: fewest sites without a partner within `tolerance` (Å), then the most alike elements, then the smallest moves."
 function match(a::Crystal, b::Crystal, tolerance::Float64)
-    best = Match(SMatrix{3,3,Int,9}(1, 0, 0, 0, 1, 0, 0, 0, 1), zeros(SVector{3,Float64}), Int[], Int[]); lowest = Inf
+    best = Match(SMatrix{3, 3, Int, 9}(1, 0, 0, 0, 1, 0, 0, 0, 1), zeros(SVector{3, Float64}), Int[], Int[])
+    lowest = Inf
     # sites of the rarest element of `a` fix the origin: one of them has to be on some site of `b`
     count_of(s) = count(q -> main_species(q).number == main_species(s).number, a.sites)
     first_site = argmin(count_of, a.sites)
-    partner = zeros(Int, length(a.sites)); taken = falses(length(b.sites))
+    partner = zeros(Int, length(a.sites))
+    taken = falses(length(b.sites))
     for M in like_cells(a.lattice, b.lattice)
-        B = adjugate(M) * (det(M) > 0 ? 1 : -1); X = [B * s.position for s in b.sites]
+        B = adjugate(M) * (det(M) > 0 ? 1 : -1)
+        X = [B * s.position for s in b.sites]
         for start in 0:length(X)
-            shift = start == 0 ? zeros(SVector{3,Float64}) : first_site.position - X[start]      # (the same origin is tried first)
+            shift = start == 0 ? zeros(SVector{3, Float64}) : first_site.position - X[start]      # (the same origin is tried first)
             for round in 1:3                       # again from the mean of what was left, at first with a wider net, as that one atom may be where the two differ
                 within = round == 1 ? 1.5tolerance : tolerance
-                fill!(partner, 0); fill!(taken, false); cost = 0.0; mean = zeros(SVector{3,Float64}); n = 0
+                fill!(partner, 0)
+                fill!(taken, false)
+                cost = 0.0
+                mean = zeros(SVector{3, Float64})
+                n = 0
                 for (i, s) in enumerate(a.sites)
-                    d = within; j = 0; hydrogen = ishydrogen(s)
+                    d = within
+                    j = 0
+                    hydrogen = ishydrogen(s)
                     for k in eachindex(X)
                         (taken[k] || ishydrogen(b.sites[k]) != hydrogen) && continue
-                        e = periodic_distance(a.lattice, X[k] + shift, s.position); e < d && (d = e; j = k)
+                        e = periodic_distance(a.lattice, X[k] + shift, s.position)
+                        if e < d
+                            d = e
+                            j = k
+                        end
                     end
                     if j == 0
                         cost += 10
                     else
-                        partner[i] = j; taken[j] = true; δ = s.position - X[j] - shift; mean += δ - Base.round.(δ); n += 1
+                        partner[i] = j
+                        taken[j] = true
+                        δ = s.position - X[j] - shift
+                        mean += δ - Base.round.(δ)
+                        n += 1
                         cost += unlike(s, b.sites[j]) + (d / tolerance)^2 / 10
                     end
                     cost > lowest + (round == 1 ? 10 : 0) && break            # no better than one found before
                 end
                 cost > lowest + (round == 1 ? 10 : 0) && break
                 cost += 10 * (length(X) - n)
-                round > 1 && cost < lowest - 1e-9 && (lowest = cost; best = Match(M, shift, copy(partner), findall(!, taken)))
+                if round > 1 && cost < lowest - 1e-9
+                    lowest = cost
+                    best = Match(M, shift, copy(partner), findall(!, taken))
+                end
                 n == 0 || (shift += mean / n)
             end
         end
@@ -90,9 +119,13 @@ What this assumes:
 - **Vegard's law**: lengths and angles of the cell and the places of the atoms change in proportion. There is no volume of mixing.
 - **Random mixing**: each site has the average share of each element. Which atoms are neighbours, or prefer one of two kinds of site more than the endmembers do, is not worked out.
 """
-function solid_solution(parts::Pair{Crystal,<:Real}...; tolerance::Real=1.0, vacancies::Bool=false)
-    ends = Crystal[]; x = Float64[]
-    for p in parts; push!(ends, p.first); push!(x, p.second); end
+function solid_solution(parts::Pair{Crystal, <:Real}...; tolerance::Real=1.0, vacancies::Bool=false)
+    ends = Crystal[]
+    x = Float64[]
+    for p in parts
+        push!(ends, p.first)
+        push!(x, p.second)
+    end
     solid_solution(ends, x, Float64(tolerance), vacancies)
 end
 function solid_solution(ends::Vector{Crystal}, x::Vector{Float64}, tolerance::Float64, vacancies::Bool)
@@ -102,12 +135,19 @@ function solid_solution(ends::Vector{Crystal}, x::Vector{Float64}, tolerance::Fl
 end
 
 function mix(ends::Vector{Crystal}, x::Vector{Float64}, tolerance::Float64, vacancies::Bool)
-    a = ends[1]; P = x[1] .* SVector(cell_parameters(a)); positions = [s.position for s in a.sites]; species = [scaled(s.species, x[1]) for s in a.sites]
-    filled = fill(x[1], length(a.sites)); moved = zeros(SVector{3,Float64}, length(a.sites)); name = string(round(x[1]; digits=3), ' ', a.name); from = cite(a)
+    a = ends[1]
+    P = x[1] .* SVector(cell_parameters(a))
+    positions = [s.position for s in a.sites]
+    species = [scaled(s.species, x[1]) for s in a.sites]
+    filled = fill(x[1], length(a.sites))
+    moved = zeros(SVector{3, Float64}, length(a.sites))
+    name = string(round(x[1]; digits=3), ' ', a.name)
+    from = cite(a)
     for (b, y) in zip(ends[2:end], x[2:end])
         ratio = volume(b) / volume(a)
         2 / 3 < ratio < 1.5 || throw(ArgumentError(string("the cell of ", b.name, " is ", round(ratio; digits=2), " times that of ", a.name, ": bring them to the same size with `crystal * (na, nb, nc)`")))
-        m = match(a, b, tolerance); missing_here = count(==(0), m.partner)
+        m = match(a, b, tolerance)
+        missing_here = count(==(0), m.partner)
         isempty(m.partner) && throw(ArgumentError(string("the cells of ", a.name, " and ", b.name, " have different shapes")))
         framework = count(i -> m.partner[i] == 0 && !ishydrogen(a.sites[i]), eachindex(m.partner)) + count(j -> !ishydrogen(b.sites[j]), m.alone)
         2 * framework < count(!ishydrogen, a.sites) || throw(ArgumentError(string(a.name, " and ", b.name, " have different structures")))
@@ -117,12 +157,19 @@ function mix(ends::Vector{Crystal}, x::Vector{Float64}, tolerance::Float64, vaca
         P += y .* SVector(cell_parameters(Crystal(b; lattice=b.lattice * m.M)))
         for (i, j) in enumerate(m.partner)
             j == 0 && continue
-            δ = B * b.sites[j].position + m.shift - positions[i]; moved[i] += y * (δ - round.(δ)); filled[i] += y; add!(species[i], b.sites[j].species, y)
+            δ = B * b.sites[j].position + m.shift - positions[i]
+            moved[i] += y * (δ - round.(δ))
+            filled[i] += y
+            add!(species[i], b.sites[j].species, y)
         end
         for j in m.alone
-            push!(positions, B * b.sites[j].position + m.shift); push!(moved, zeros(SVector{3,Float64})); push!(filled, y); push!(species, scaled(b.sites[j].species, y))
+            push!(positions, B * b.sites[j].position + m.shift)
+            push!(moved, zeros(SVector{3, Float64}))
+            push!(filled, y)
+            push!(species, scaled(b.sites[j].species, y))
         end
-        name = string(name, " + ", round(y; digits=3), ' ', b.name); from = string(from, isempty(from) ? "" : " / ", cite(b))
+        name = string(name, " + ", round(y; digits=3), ' ', b.name)
+        from = string(from, isempty(from) ? "" : " / ", cite(b))
     end
     turned = a.lattice * inv(lattice_matrix(cell_parameters(a)...))                       # the way the first one lies in space
     S = [Site(inside.(positions[i] + moved[i] / filled[i]), filter(q -> q.occupancy > 1e-9, species[i])) for i in eachindex(positions) if filled[i] > 1e-9]
@@ -142,7 +189,8 @@ cite(c::Crystal) = isempty(c.doi) ? c.reference : string(c.reference, isempty(c.
 
 "Whether an operation maps a crystal onto itself, elements and shape of the cell included."
 function holds(c::Crystal, op::SymOp)
-    G = c.lattice' * c.lattice; norm(op.rotation' * G * op.rotation - G) < 1e-6 * norm(G) || return false
+    G = c.lattice' * c.lattice
+    norm(op.rotation' * G * op.rotation - G) < 1e-6 * norm(G) || return false
     all(s -> any(q -> periodic_distance(c.lattice, op(s.position), q.position) < SAME_PLACE && unlike(s, q) < 1e-3, c.sites), c.sites)
 end
 
@@ -162,7 +210,9 @@ Base.:+(a::Mixture, b::Mixture) = Mixture([a.ends; b.ends], [a.amounts; b.amount
 Base.:+(a::Crystal, b::Crystal) = 1a + 1b
 Base.:+(a::Crystal, b::Mixture) = 1a + b
 Base.:+(a::Mixture, b::Crystal) = a + 1b
-Base.show(io::IO, m::Mixture) = for i in eachindex(m.ends); print(io, i == 1 ? "" : " + ", round(m.amounts[i]; digits=4), ' ', m.ends[i].name); end
+Base.show(io::IO, m::Mixture) = for i in eachindex(m.ends)
+    print(io, i == 1 ? "" : " + ", round(m.amounts[i]; digits=4), ' ', m.ends[i].name)
+end
 
 solid_solution(m::Mixture; tolerance::Real=1.0, vacancies::Bool=false) = solid_solution(m.ends, m.amounts, Float64(tolerance), vacancies)
 Crystal(m::Mixture) = solid_solution(m)

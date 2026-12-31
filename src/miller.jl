@@ -11,7 +11,7 @@ abstract type Miller end
 The lattice planes `(h,k,l)`, by their indices in the cell of the crystal. The four indices of hexagonal crystals are taken too: `Plane(h, k, i, l)`.
 """
 struct Plane <: Miller
-    indices::SVector{3,Int}
+    indices::SVector{3, Int}
 end
 
 """
@@ -20,10 +20,10 @@ end
 The direction `[u,v,w]`: `u` times the axis a and so on.
 """
 struct Direction <: Miller
-    indices::SVector{3,Int}
+    indices::SVector{3, Int}
 end
-Plane(h::Integer, k::Integer, l::Integer) = Plane(SVector{3,Int}(h, k, l))
-Direction(u::Integer, v::Integer, w::Integer) = Direction(SVector{3,Int}(u, v, w))
+Plane(h::Integer, k::Integer, l::Integer) = Plane(SVector{3, Int}(h, k, l))
+Direction(u::Integer, v::Integer, w::Integer) = Direction(SVector{3, Int}(u, v, w))
 function Plane(h::Integer, k::Integer, i::Integer, l::Integer)
     h + k + i == 0 || throw(ArgumentError("the first three of four indices add up to zero"))
     Plane(h, k, l)
@@ -76,13 +76,16 @@ equivalents(c::AbstractCrystal, m::Miller; opposites::Bool=false) = opposites ? 
 
 "The one of `m` and its opposite whose last index that is not zero is positive."
 upright(m::T) where {T<:Miller} = T(upright(m.indices))
-function upright(h::SVector{3,Int})
-    for i in 3:-1:1; h[i] == 0 || return h[i] > 0 ? h : -h; end
+function upright(h::SVector{3, Int})
+    for i in 3:-1:1
+        h[i] == 0 || return h[i] > 0 ? h : -h
+    end
     h
 end
 
 "The rotations of the crystal in Cartesian coordinates, each once: its point group."
 function point_group(c::AbstractCrystal)
-    A = lattice(c); B = inv(A)
+    A = lattice(c)
+    B = inv(A)
     [A * W * B for W in unique!([op.rotation for op in symmetry(c)])]
 end

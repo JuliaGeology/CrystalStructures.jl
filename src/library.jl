@@ -4,7 +4,7 @@ include_dependency(joinpath(LIBRARY_FOLDER, "doi.tsv"))
 
 const MINERALS = sort!([Symbol(f[1:end-4]) for f in readdir(LIBRARY_FOLDER) if endswith(f, ".cif")])
 # the doi of papers whose files do not give one
-const LIBRARY_DOI = Dict{Symbol,String}(Symbol(w[1]) => String(w[2]) for w in split.(filter(l -> !startswith(l, '#'), readlines(joinpath(LIBRARY_FOLDER, "doi.tsv"))), '\t'))
+const LIBRARY_DOI = Dict{Symbol, String}(Symbol(w[1]) => String(w[2]) for w in split.(filter(l -> !startswith(l, '#'), readlines(joinpath(LIBRARY_FOLDER, "doi.tsv"))), '\t'))
 
 # X-rays hardly see hydrogen, and these papers do not place it
 const WITHOUT_HYDROGEN = Symbol.(split("""
