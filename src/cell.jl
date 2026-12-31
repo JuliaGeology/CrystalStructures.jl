@@ -1,7 +1,7 @@
 # The smallest cell of a crystal, and the one that shows its symmetry. Vectors of integers here count along the axes of a reduced cell.
 
 "All translations that map the crystal onto itself, in fractional coordinates of its cell: as many as the cell holds primitive ones. Found from the atoms, not from the listed symmetry."
-function translations(c::AbstractCrystal)
+function translations(c::AbstractCrystal; tolerance=SAME_PLACE)
     S = sites(c)
     T = [zeros(SVector{3, Rational{Int}})]
     isempty(S) && return T
@@ -13,22 +13,22 @@ function translations(c::AbstractCrystal)
         unlike(s, first) < 1e-3 || continue
         t = s.position - first.position
         norm(t - round.(t)) > 1e-9 || continue
-        holds(c, SymOp(SMatrix{3, 3, Int, 9}(I), t)) && push!(found, t)
+        holds(c, SymOp(SMatrix{3, 3, Int, 9}(I), t); tolerance) && push!(found, t)
     end
     m = length(found)
     n % m == 0 || throw(ArgumentError(string("the translations of ", n, " like sites make no lattice")))
     for t in found[2:end]          # a group of m translations has steps of 1/m of the cell
         steps = round.(Int, m * t)
-        norm(lattice(c) * (t - steps / m)) < SAME_PLACE || throw(ArgumentError("the translations of the sites make no lattice"))
+        norm(lattice(c) * (t - steps / m)) < tolerance || throw(ArgumentError("the translations of the sites make no lattice"))
         push!(T, mod.(steps, m) .// m)
     end
     T
 end
 
 "Three translations that make up all those of the crystal, as short as they can be, in the columns of a right-handed matrix (if the cell is so); and how many primitive cells the given one holds."
-function reduced_axes(c::AbstractCrystal)
+function reduced_axes(c::AbstractCrystal; tolerance=SAME_PLACE)
     A = lattice(c)
-    T = translations(c)
+    T = translations(c; tolerance)
     m = length(T)
     len(v) = norm(A * v) / m          # vectors count in steps of 1/m of the cell
     B = SMatrix{3, 3, Int, 9}(m, 0, 0, 0, m, 0, 0, 0, m)
@@ -239,7 +239,7 @@ The same crystal with the cell whose axes follow its symmetry, as books and most
 
 A cell that fits already is returned as it is, other choices of a and c in a monoclinic crystal and the order of the axes in an orthorhombic one among them. So are primitive triclinic cells; but centred ones, which are usual for feldspars, become primitive. The origin stays where it was.
 
-This goes by the *listed* [`symmetry`](@ref): without any, as in a POSCAR file, a crystal counts as triclinic.
+This goes by the *listed* [`symmetry`](@ref): without any, a crystal counts as triclinic. See [`find_symmetry`](@ref) for crystals that lack it.
 """
 function conventional(c::Crystal)
     M = conventional_axes(c)

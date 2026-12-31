@@ -50,7 +50,8 @@ function parse_crystal(text::String, ::POSCAR)
         end
     end
     title = [String(strip(t)) for t in split(join(lines[1], ' '), '|')]                   # as `write_crystal` has it: name | reference | doi
-    Crystal(isempty(title[1]) ? "POSCAR" : title[1], A, out; reference=length(title) == 3 ? title[2] : "", doi=length(title) == 3 ? title[3] : "")
+    c = Crystal(isempty(title[1]) ? "POSCAR" : title[1], A, out; reference=length(title) == 3 ? title[2] : "", doi=length(title) == 3 ? title[3] : "")
+    Crystal(c; symmetry=find_symmetry(c))          # the file has no place for it
 end
 
 function split_lines(text::String)

@@ -241,18 +241,13 @@ end
 
 The structure in a data block of a CIF: all sites of its cell, made from those listed by the symmetry operations of the file. Atoms listed at one place become one site with several species.
 
-The file must list its symmetry operations, not just name its space group (other than P 1).
+If the file lists no symmetry operations they are those of the space group it names, see [`SpaceGroup`](@ref).
 """
 function Crystal(b::CIFBlock)
     number(item) = cif_number(b[item][1])
     A = lattice_matrix(number("_cell_length_a"), number("_cell_length_b"), number("_cell_length_c"), number("_cell_angle_alpha"), number("_cell_angle_beta"), number("_cell_angle_gamma"))
     symmetry = [SymOp(s) for s in firstof(b, ("_space_group_symop_operation_xyz", "_symmetry_equiv_pos_as_xyz"))]
-    if isempty(symmetry)
-        group = firstof(b, ("_space_group_it_number", "_symmetry_int_tables_number"))
-        named = firstof(b, ("_space_group_name_h-m_alt", "_symmetry_space_group_name_h-m"))
-        group == ["1"] || (!isempty(named) && filter(!isspace, named[1]) == "P1") || throw(ArgumentError("the file lists no symmetry operations"))
-        push!(symmetry, SymOp())
-    end
+    isempty(symmetry) && (symmetry = named_symmetry(b, A))
     labels = firstof(b, ("_atom_site_label",))
     symbols = firstof(b, ("_atom_site_type_symbol",))
     isempty(labels) && (labels = symbols)

@@ -24,7 +24,7 @@ CrystalStructures.symmetry(::Supercell) = [SymOp()]
 
 elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[2]) for m in eachmatch(r"([A-Z][a-z]?)([\d.]*)", formula))
 
-@testset "CrystalStructures.jl" begin
+@testset verbose=true "CrystalStructures.jl" begin
     @testset "elements" begin
         @test atomic_number("Si") == atomic_number(:Si) == 14
         @test symbol(26) == "Fe" && atomic_mass(8) == 15.999
@@ -61,28 +61,30 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         end
     end
 
-    @testset "$name" for name in MINERALS
-        c = read_crystal(path(name))
-        b = only(filter(b -> haskey(b, "_atom_site_fract_x"), read_cif(path(name))))
-        # the volume and the density that the database worked out for itself
-        # and the composition: what is missing from the sites can only be hydrogen, and is all that is missing from the density
-        formula = elements(only(b["_chemical_formula_sum"]))
-        found = Dict(symbol(z) => n for (z, n) in composition(c))
-        heavy = setdiff(keys(formula), ("H", "D"))
-        cells = sum(found[e] for e in heavy) / sum(formula[e] for e in heavy)
-        name == "augite" || @test issetequal(setdiff(keys(found), ("H", "D")), heavy) && all(e -> isapprox(found[e], cells * formula[e]; rtol=0.05, atol=0.03cells), heavy)     # (the formula in the file of augite omits its Ti)
-        missing_h = get(formula, "H", 0.0) * cells - get(found, "H", 0.0)
-        haskey(b, "_exptl_crystal_density_diffrn") && name != "palygorskite" && @test isapprox(density(c) / 1000 + missing_h * 1.008 / 0.6022141 / volume(c), cif_number(only(b["_exptl_crystal_density_diffrn"])); rtol=4e-3)     # (palygorskite: that of the file has only some of the H)
-        name == "chloritoid" || @test (haskey(formula, "H") && !haskey(found, "H")) == (Symbol(name) in CrystalStructures.WITHOUT_HYDROGEN)     # (its formula leaves them out too)
-        # no two atoms in one place: C and O are 1.2 Å apart, nothing but hydrogen is nearer
-        solid = [s.position for s in c.sites if sum(q.occupancy for q in s.species) > 0.995 && !CrystalStructures.ishydrogen(s)]
-        @test all(CrystalStructures.periodic_distance(c.lattice, solid[i], solid[j]) > 1.1 for i in eachindex(solid) for j in 1:i-1)
-        @test volume(c) ≈ cif_number(only(b["_cell_volume"])) rtol = 2e-4
-        @test all(cell_parameters(c) .≈ [cif_number(only(b["_cell_" * k])) for k in ("length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma")])
-        # every operation maps the crystal onto itself, and in space turns without stretching
-        same(p, q) = CrystalStructures.periodic_distance(c.lattice, p, q) < 0.05
-        @test all(op -> all(s -> any(q -> same(op(s.position), q.position) && q.species == s.species, c.sites), c.sites), c.symmetry)
-        @test all(R -> R * R' ≈ I, point_group(c))
+    @testset "each structure" begin
+        @testset "$name" for name in MINERALS
+            c = read_crystal(path(name))
+            b = only(filter(b -> haskey(b, "_atom_site_fract_x"), read_cif(path(name))))
+            # the volume and the density that the database worked out for itself
+            # and the composition: what is missing from the sites can only be hydrogen, and is all that is missing from the density
+            formula = elements(only(b["_chemical_formula_sum"]))
+            found = Dict(symbol(z) => n for (z, n) in composition(c))
+            heavy = setdiff(keys(formula), ("H", "D"))
+            cells = sum(found[e] for e in heavy) / sum(formula[e] for e in heavy)
+            name == "augite" || @test issetequal(setdiff(keys(found), ("H", "D")), heavy) && all(e -> isapprox(found[e], cells * formula[e]; rtol=0.05, atol=0.03cells), heavy)     # (the formula in the file of augite omits its Ti)
+            missing_h = get(formula, "H", 0.0) * cells - get(found, "H", 0.0)
+            haskey(b, "_exptl_crystal_density_diffrn") && name != "palygorskite" && @test isapprox(density(c) / 1000 + missing_h * 1.008 / 0.6022141 / volume(c), cif_number(only(b["_exptl_crystal_density_diffrn"])); rtol=4e-3)     # (palygorskite: that of the file has only some of the H)
+            name == "chloritoid" || @test (haskey(formula, "H") && !haskey(found, "H")) == (Symbol(name) in CrystalStructures.WITHOUT_HYDROGEN)     # (its formula leaves them out too)
+            # no two atoms in one place: C and O are 1.2 Å apart, nothing but hydrogen is nearer
+            solid = [s.position for s in c.sites if sum(q.occupancy for q in s.species) > 0.995 && !CrystalStructures.ishydrogen(s)]
+            @test all(CrystalStructures.periodic_distance(c.lattice, solid[i], solid[j]) > 1.1 for i in eachindex(solid) for j in 1:i-1)
+            @test volume(c) ≈ cif_number(only(b["_cell_volume"])) rtol = 2e-4
+            @test all(cell_parameters(c) .≈ [cif_number(only(b["_cell_" * k])) for k in ("length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma")])
+            # every operation maps the crystal onto itself, and in space turns without stretching
+            same(p, q) = CrystalStructures.periodic_distance(c.lattice, p, q) < 0.05
+            @test all(op -> all(s -> any(q -> same(op(s.position), q.position) && q.species == s.species, c.sites), c.sites), c.symmetry)
+            @test all(R -> R * R' ≈ I, point_group(c))
+        end
     end
 
     @testset "library" begin
@@ -191,6 +193,117 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         for name in (:schorl, :arfvedsonite)
             c = Crystal(name)
             @test all(op -> CrystalStructures.holds(c, op), c.symmetry)
+        end
+    end
+
+    @testset "finding symmetry" begin
+        near(c, a, b) = a.rotation == b.rotation && CrystalStructures.periodic_distance(c.lattice, a.translation, b.translation) < 0.02
+        bare(c) = Crystal(c; symmetry=[SymOp()])
+        rng = Xoshiro(2)
+        for name in Symbol.(MINERALS)          # just what the file lists
+            c = Crystal(name)
+            ops = find_symmetry(bare(c))
+            @test length(ops) == length(c.symmetry) && all(a -> any(b -> near(c, a, b), c.symmetry), ops)
+        end
+        for name in (:quartz, :spinel, :calcite, :zircon, :albite, :diopside, :beryl, :almandine)
+            c = Crystal(name)
+            n = length(c.symmetry)
+            centred = count(op -> op.rotation == I, c.symmetry)
+            moved = rotation(randn(rng, 3), 50) * bare(c) + [1.3, 0.2, 2.1]
+            @test length(find_symmetry(moved)) == n && all(op -> CrystalStructures.holds(moved, op), find_symmetry(moved))
+            p = primitive(bare(c))
+            @test length(find_symmetry(p)) * centred == n
+            @test volume(conventional(Crystal(p; symmetry=find_symmetry(p)))) ≈ volume(conventional(c))
+            # atoms that are slightly off, as after relaxing
+            shaken = Crystal(p; sites=[Site(s.position + inv(p.lattice) * 0.0015normalize(randn(rng, 3)), s.species) for s in p.sites])
+            @test length(find_symmetry(shaken)) * centred == n && length(find_symmetry(shaken; tolerance=1e-5)) == 1
+        end
+        h = Crystal(:halite)
+        @test length(find_symmetry(h * (2, 1, 1))) == 192 ÷ 3 * 2          # a square prism of two cubes
+        @test length(find_symmetry(Diagonal([1, 1, 1.01]) * h)) == 64
+        @test length(find_symmetry(Crystal("nothing", h.lattice, Site[]))) == 48
+        # a file without symmetry
+        q = parse_crystal(sprint(write_crystal, Crystal(:quartz), POSCAR()), POSCAR())
+        @test length(symmetry(q)) == 6 && length(equivalents(q, Plane(1, 0, 1))) == 3
+        @test_throws ArgumentError find_symmetry(h; tolerance=0)
+    end
+
+    @testset verbose=true "space groups" begin
+        # a cell with no more symmetry than the group asks for, and three kinds of atoms where nothing is special
+        function cell(g)
+            a, b, c, α, β, γ = 7.1, 8.3, 9.7, 82.0, 97.0, 104.0
+            n = g.number
+            n > 2 && (α = β = γ = 90.0)
+            if 3 <= n <= 15
+                unique = first(o for o in symmetry(g) if o.rotation != I && o.rotation != -I).rotation
+                axis = findfirst(k -> count(!iszero, unique[k, :]) == 1 && unique[k, k] == tr(unique) * -1, 1:3)
+                axis == 1 ? (α = 97.0) : axis == 2 ? (β = 97.0) : (γ = 97.0)
+            elseif 75 <= n <= 142
+                b = a
+            elseif 143 <= n <= 194
+                b = a
+                g.choice == "R" ? (c = a; α = β = γ = 78.0) : (γ = 120.0)
+            elseif n >= 195
+                b = c = a
+            end
+            CrystalStructures.lattice_matrix(a, b, c, α, β, γ)
+        end
+        function example(g)
+            places = (("C", [0.137, 0.291, 0.083]), ("N", [0.412, 0.063, 0.226]), ("O", [0.271, 0.189, 0.377]))
+            ops = symmetry(g)
+            Crystal(g.name, cell(g), [Site(mod.(op(SVector{3}(x)), 1), Species(e)) for (e, x) in places for op in ops], ops)
+        end
+        table = CrystalStructures.settings()
+        @testset "names" begin
+            @test length(table) == 530 && sort(unique(g.number for g in table)) == 1:230
+            @test all(g -> SpaceGroup(isempty(g.choice) ? g.name : string(g.name, " :", g.choice)).hall == g.hall, table)
+            # old names that are one now: their operations are those of the first with the axes a and b exchanged
+            swap(op) = SymOp(op.rotation[SVector(2, 1, 3), SVector(2, 1, 3)], op.translation[SVector(2, 1, 3)])
+            for (a, b) in (("C m m a", "C m m b"), ("C c c a :1", "C c c b :1"), ("C c c a :2", "C c c b :2"))
+                @test Set(swap.(symmetry(SpaceGroup(a)))) == Set(symmetry(SpaceGroup(b)))
+            end
+            @test Set(symmetry(SpaceGroup("C m m a"))) != Set(symmetry(SpaceGroup("C m m b"))) && SpaceGroup("B b c b :1").choice == "1bca"
+            @test_throws ArgumentError SpaceGroup("B b c b")
+            @test all(n -> SpaceGroup(n).number == n, 1:230)
+            for (name, n) in ("P 21/c" => 14, "P21/n" => 14, "P 1 21/a 1" => 14, "C2/m" => 12, "P b n m" => 62, "C m c a" => 64, "Fm3m" => 225, "I a 3 d" => 230, "R -3 c :H" => 167, "R 3 m R" => 160, "F d -3 m Z" => 227, "P 63/m m c" => 194, "C -1" => 2, "P 43 21 2" => 96)
+                @test SpaceGroup(name).number == n
+            end
+            @test SpaceGroup("P 21/n").name == "P 1 21/n 1" && SpaceGroup(227).choice == "2" && SpaceGroup(167).choice == "H" && length(symmetry(SpaceGroup(225))) == 192
+            for bad in ("F d -3 m", "R -3 c", "P 7", "nonsense", "")
+                @test_throws ArgumentError SpaceGroup(bad)
+            end
+            @test_throws ArgumentError SpaceGroup(231)
+        end
+        for (system, numbers) in ("triclinic" => 1:2, "monoclinic" => 3:15, "orthorhombic" => 16:74, "tetragonal" => 75:142, "trigonal" => 143:167, "hexagonal" => 168:194, "cubic" => 195:230)
+            @testset "$system" begin
+                @testset "$n $(SpaceGroup(n).name)" for n in numbers
+                    for g in filter(g -> g.number == n, table)          # every setting: a group, and found again in a crystal that has it
+                        c = example(g)
+                        @test all(op -> CrystalStructures.holds(c, op), c.symmetry) && CrystalStructures.isgroup(c, c.symmetry, 0.01)
+                        @test SpaceGroup(c).number == n
+                    end
+                    # the usual setting once more, from the atoms alone, turned and with another cell and origin
+                    c = example(SpaceGroup(n))
+                    p = primitive(Crystal(c; symmetry=[SymOp()]))
+                    m = rotation([1, 2, 3], 40) * p + [0.7, 1.9, 3.1]
+                    ops = find_symmetry(m)
+                    @test length(ops) * length(c.sites) == length(c.symmetry) * length(p.sites)
+                    @test SpaceGroup(Crystal(m; symmetry=ops)).number == n
+                end
+            end
+        end
+        @testset "of the minerals" begin
+            for (name, n) in (:quartz => 154, :calcite => 167, :halite => 225, :spinel => 227, :albite => 2, :diopside => 15, :forsterite => 62, :zircon => 141, :muscovite => 15, :beryl => 192, :almandine => 230)
+                @test SpaceGroup(Crystal(name)).number == n
+            end
+            @test all(n -> SpaceGroup(Crystal(n)) isa SpaceGroup, Symbol.(MINERALS))
+            # files that only name their group
+            for name in ("quartz", "calcite", "spinel", "albite", "muscovite", "olivine", "zircon", "talc")
+                isfile(path(name)) || continue
+                text = replace(read(path(name), String), r"_(space_group_symop_operation_xyz|symmetry_equiv_pos_as_xyz)" => "_gone")
+                b, c = parse_crystal(text), Crystal(Symbol(name))
+                @test length(b.sites) == length(c.sites) && length(b.symmetry) == length(c.symmetry) && density(b) ≈ density(c)
+            end
         end
     end
 
@@ -607,7 +720,8 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         text(; ops="_symmetry_equiv_pos_as_xyz 'x,y,z'", x="0", angle="90", more="") = "data_t\n_cell_length_a 4\n_cell_length_b 4\n_cell_length_c 4\n_cell_angle_alpha $angle\n_cell_angle_beta 90\n_cell_angle_gamma 90\n$ops\nloop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nNa1 $x 0 0\n$more"
         @test length(parse_crystal(text()).sites) == 1 && parse_crystal(text()).name == "t"
         @test length(parse_crystal(text(; ops="_space_group_IT_number 1")).symmetry) == 1
-        for bad in (text(; ops=""), text(; ops="_space_group_IT_number 225"), text(; x="?"), text(; angle="0"), text(; more="K1 0 0 0\n"), "data_t\n_a 1", "")
+        @test length(parse_crystal(text(; ops="_space_group_IT_number 225")).sites) == 4          # its group has only one setting
+        for bad in (text(; ops=""), text(; ops="_space_group_IT_number 227"), text(; x="?"), text(; angle="0"), text(; more="K1 0 0 0\n"), "data_t\n_a 1", "")
             @test_throws ArgumentError parse_crystal(bad)
         end
         @test_throws ArgumentError parse_crystal(text(), CIF(2))

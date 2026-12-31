@@ -188,10 +188,15 @@ end
 cite(c::Crystal) = isempty(c.doi) ? c.reference : string(c.reference, isempty(c.reference) ? "" : " ", "doi:", c.doi)
 
 "Whether an operation maps a crystal onto itself, elements and shape of the cell included."
-function holds(c::Crystal, op::SymOp)
+function holds(c::Crystal, op::SymOp; tolerance=SAME_PLACE)
     G = c.lattice' * c.lattice
     norm(op.rotation' * G * op.rotation - G) < 1e-6 * norm(G) || return false
-    all(s -> any(q -> periodic_distance(c.lattice, op(s.position), q.position) < SAME_PLACE && unlike(s, q) < 1e-3, c.sites), c.sites)
+    keeps_atoms(c, op, tolerance)
+end
+
+"Whether an operation brings every site onto an equal one."
+function keeps_atoms(c::Crystal, op::SymOp, tolerance)
+    all(s -> any(q -> periodic_distance(c.lattice, op(s.position), q.position) < tolerance && unlike(s, q) < 1e-3, c.sites), c.sites)
 end
 
 """

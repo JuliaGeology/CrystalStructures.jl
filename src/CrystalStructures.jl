@@ -11,7 +11,7 @@ export AbstractStructure, AbstractCrystal, Crystal, Site, Species, SymOp, lattic
 export volume, density, composition, cell_parameters, point_group
 export Miller, Plane, Direction, cartesian, spacing, equivalents
 export rotation, solid_solution, Mixture
-export primitive, primitive_axes, conventional, conventional_axes
+export primitive, primitive_axes, conventional, conventional_axes, find_symmetry, SpaceGroup
 export Region, Convex, Ball, form, Piece, Atom, atoms, natoms
 export Slab, area, terminations, Aggregate, Clash, clashes, voronoi, Tiling
 export minerals
@@ -25,6 +25,7 @@ include("miller.jl")
 include("algebra.jl")
 include("solution.jl")
 include("cell.jl")
+include("symmetry.jl")
 include("random.jl")
 include("region.jl")
 include("slab.jl")
@@ -34,6 +35,7 @@ include("xyz.jl")
 include("drawing.jl")
 include("valence.jl")
 include("tiling.jl")
+include("spacegroup.jl")
 include("library.jl")
 
 end
