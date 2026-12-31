@@ -133,7 +133,10 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
 
     @testset "primitive and conventional cells" begin
         for name in Symbol.(MINERALS)          # every structure: there and back, with nothing lost
-            c = Crystal(name); p, q = primitive(c), conventional(c); r = conventional(p); n = length(point_group(c))
+            c = Crystal(name)
+            p, q = primitive(c), conventional(c)
+            r = conventional(p)
+            n = length(point_group(c))
             centred = count(op -> op.rotation == I, c.symmetry)
             @test length(p.sites) * centred == length(c.sites) && volume(p) * centred ≈ volume(c) && density(p) ≈ density(c) && p.reference == c.reference
             @test length(point_group(p)) == length(point_group(q)) == length(point_group(r)) == n && all(op -> CrystalStructures.holds(p, op), p.symmetry)
@@ -145,23 +148,52 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         end
         same(a, b) = all(isapprox.(cell_parameters(a), cell_parameters(b); rtol=1e-6))
         for name in (:halite, :spinel, :almandine, :calcite, :quartz, :zircon, :rutile, :beryl)          # cells that leave no choice come back as they were
-            c = Crystal(name); M = [1 1 0; 0 1 0; 1 0 1]
+            c = Crystal(name)
+            M = [1 1 0; 0 1 0; 1 0 1]
             @test same(conventional(primitive(c)), c) && same(conventional(c * M), c) && same(conventional(rotation([1, 2, 3], 40) * primitive(c)), c)
         end
-        m = conventional(primitive(Crystal(:diopside))); @test cell_parameters(m)[4] ≈ 90 && cell_parameters(m)[6] ≈ 90 && cell_parameters(m)[5] >= 90
+        m = conventional(primitive(Crystal(:diopside)))
+        @test cell_parameters(m)[4] ≈ 90 && cell_parameters(m)[6] ≈ 90 && cell_parameters(m)[5] >= 90
         # found from the atoms: without listed symmetry, and in a supercell
-        h = Crystal(:halite); bare = Crystal(h; symmetry=[SymOp()])
+        h = Crystal(:halite)
+        bare = Crystal(h; symmetry=[SymOp()])
         @test length(primitive(bare).sites) == 2 && length(primitive(bare * (2, 3, 1)).sites) == 2 && conventional(h * (2, 3, 1)).lattice ≈ h.lattice
         @test natoms(Slab(bare, Plane(1, 1, 1), 10.0)) == natoms(Slab(h, Plane(1, 1, 1), 10.0))
         one = Crystal(bare * (2, 1, 1); sites=[i == 1 ? Site(s.position, Species("K")) : s for (i, s) in enumerate((bare * (2, 1, 1)).sites)])
         @test primitive(one) === one          # one other atom, and it repeats no sooner
         # the plane keeps its spacing
-        c = Crystal(:spinel); k = primitive_axes(c)' * [1, 1, 1]; k = k .* lcm(denominator.(k)...); k = Int.(k .÷ gcd(Int.(k)...))
+        c = Crystal(:spinel)
+        k = primitive_axes(c)' * [1, 1, 1]
+        k = Int.(k .* lcm(denominator.(k)...))
+        k = k .÷ gcd(k...)
         @test abs(rem(spacing(c, Plane(1, 1, 1)) / spacing(primitive(c), Plane(k...)), 1, RoundNearest)) < 1e-9
         # an element listed twice on a site counts once
         a = Site(zeros(SVector{3}), [Species("Fe", 0.3), Species("Mg", 0.5), Species("Fe", 0.2)])
         @test CrystalStructures.unlike(a, a) == 0 && CrystalStructures.unlike(a, Site(zeros(SVector{3}), [Species("Fe", 0.5), Species("Mg", 0.5)])) < 1e-12
-        @test all(m -> (c = Crystal(m); all(op -> CrystalStructures.holds(c, op), c.symmetry)), (:schorl, :arfvedsonite))
+        for name in (:schorl, :arfvedsonite)
+            c = Crystal(name)
+            @test all(op -> CrystalStructures.holds(c, op), c.symmetry)
+        end
+    end
+
+    @testset "bond valences" begin
+        @test bond_valence("Si", 4, 1.624) ≈ 1 && bond_valence(:Fe, 3, 1.766) ≈ 1 && isnan(bond_valence("Fe", 9, 2.0)) && length(CrystalStructures.BOND_VALENCE) == 135
+        q = Crystal(:quartz)
+        v = valences(q)
+        @test length(v) == 3 && all(x -> x.charge == 4 && abs(x.sum - 4) < 0.2, v) && valence_misfit(q) < 0.2
+        d = [norm(q.lattice * (t.position + SVector(i, j, k) - q.sites[v[1].site].position)) for t in q.sites for i in -2:2 for j in -2:2 for k in -2:2 if symbol(main_species(t)) == "O"]
+        @test v[1].sum ≈ sum(bond_valence("Si", 4, R) for R in d if R <= 3.5)
+        @test valence_misfit(0.95I * q) > 0.5 && valence_misfit(1.05I * q) > 0.4 && valence_misfit(primitive(q * (2, 1, 1))) ≈ valence_misfit(q)
+        m = Crystal(:magnetite)
+        @test Set(round.(Int, [x.charge for x in valences(m)])) ⊆ Set((2, 3))
+        @test isnan(valence_misfit(Crystal(:halite))) && isempty(valences(Crystal(:gold)))          # no oxygen
+        # the library: those without partly filled sites, but for a few known to be rough or stretched
+        full = [n for n in Symbol.(MINERALS) if all(s -> sum(q.occupancy for q in s.species) > 0.98, sites(Crystal(n)))]
+        x = [valence_misfit(Crystal(n)) for n in full]
+        @test all(y -> isnan(y) || y < 0.5, x) && sort(filter(!isnan, x))[end÷2] < 0.12
+        @test all(n -> valence_misfit(Crystal(n)) < 0.16, (:talc, :anthophyllite, :kalsilite, :alunite, :muscovite, :albite, :calcite, :forsterite))
+        t = cell_parameters(Crystal(:talc))
+        @test all(isapprox.(t, (5.290, 9.173, 9.460, 90.46, 98.68, 90.09); atol=1e-3))
     end
 
     @testset "solid solutions" begin

@@ -1,7 +1,7 @@
 #------------------------------------------------------------------------------
-#$Date$
-#$Revision$
-#$URL$
+#$Date: 2024-05-23 12:45:01 +0300 (Thu, 23 May 2024) $
+#$Revision: 292002 $
+#$URL: svn://www.crystallography.net/cod/cif/9/01/48/9014830.cif $
 #------------------------------------------------------------------------------
 #
 # This file is available in the Crystallography Open Database (COD),
@@ -13,47 +13,52 @@
 # proper attribution is given to the journal article from which the
 # data were obtained.
 #
-data_9002252
+data_9014830
 loop_
 _publ_author_name
-'Cellai, D.'
-'Gesing, T. M.'
-'Wruck, B.'
+'Gatta, G. D.'
+'Angel, R. J.'
 'Carpenter, M. A.'
 _publ_section_title
-;X-ray study of the trigonal-hexagonal phase transition in metamorphic
- kalsilite
+;
+ Low-temperature behavior of natural kalsilite with P31c symmetry:
+ An in situ single-crystal X-ray diffraction study
+ T = 298 K
 ;
 _journal_name_full               'American Mineralogist'
-_journal_page_first              1950
-_journal_page_last               1955
-_journal_volume                  84
-_journal_year                    1999
-_chemical_formula_sum            'Al K O4 Si'
+_journal_page_first              1027
+_journal_page_last               1034
+_journal_paper_doi               10.2138/am.2010.3478
+_journal_volume                  95
+_journal_year                    2010
+_chemical_compound_source
+'a granulite facies gneiss from the Punalur district in Kerala, India'
+_chemical_formula_sum            'Al K0.985 O4 Si'
 _chemical_name_mineral           Kalsilite
-_space_group_IT_number           173
-_symmetry_space_group_name_Hall  'P 6c'
-_symmetry_space_group_name_H-M   'P 63'
+_space_group_IT_number           159
+_symmetry_space_group_name_Hall  'P 3 -2c'
+_symmetry_space_group_name_H-M   'P 3 1 c'
 _cell_angle_alpha                90
 _cell_angle_beta                 90
 _cell_angle_gamma                120
-_cell_length_a                   5.1627
-_cell_length_b                   5.1627
-_cell_length_c                   8.706
+_cell_length_a                   5.1665
+_cell_length_b                   5.1665
+_cell_length_c                   8.7248
 _cell_formula_units_Z            2
-_cell_volume                     200.957
-_database_code_amcsd             0002336
-_exptl_crystal_density_diffrn    2.614
-_cod_original_formula_sum        'K Al Si O4'
-_cod_database_code               9002252
+_cell_volume                     201.687
+_database_code_amcsd             0005052
+_exptl_crystal_density_diffrn    2.595
+_cod_original_cell_volume        201.688
+_cod_original_formula_sum        'K.985 Al Si O4'
+_cod_database_code               9014830
 loop_
 _space_group_symop_operation_xyz
 x,y,z
-x-y,x,1/2+z
+x-y,-y,1/2+z
 -y,x-y,z
--x,-y,1/2+z
+y,x,1/2+z
 -x+y,-x,z
-y,-x+y,1/2+z
+-x,-x+y,1/2+z
 loop_
 _atom_site_aniso_label
 _atom_site_aniso_U_11
@@ -62,23 +67,25 @@ _atom_site_aniso_U_33
 _atom_site_aniso_U_12
 _atom_site_aniso_U_13
 _atom_site_aniso_U_23
-K 0.01740 0.01740 0.01940 0.00870 0.00000 0.00000
-Al 0.00860 0.00860 0.01100 0.00430 0.00000 0.00000
-Si 0.00810 0.00810 0.00700 0.00405 0.00000 0.00000
-O1 0.05200 0.05200 0.00500 0.02600 0.00000 0.00000
-O2 0.01100 0.01200 0.03600 0.00600 0.00300 0.00200
+K 0.01860 0.01860 0.02130 0.00930 0.00000 0.00000
+AlT1 0.01080 0.01080 0.01430 0.00540 0.00000 0.00000
+SiT2 0.00850 0.00850 0.00910 0.00420 0.00000 0.00000
+O1 0.03930 0.03930 0.01240 0.01960 0.00000 0.00000
+O2 0.01000 0.01380 0.03120 0.00340 0.00240 0.00450
 loop_
 _atom_site_label
 _atom_site_fract_x
 _atom_site_fract_y
 _atom_site_fract_z
-K 0.00000 0.00000 0.25000
-Al 0.33333 0.66667 0.06100
-Si 0.33333 0.66667 0.44300
-O1 0.33333 0.66667 0.24100
-O2 0.60270 0.01190 0.99700
+_atom_site_occupancy
+_atom_site_U_iso_or_equiv
+K 0.00000 0.00000 0.25320 0.98500 0.01950
+AlT1 0.33333 0.66667 0.06200 1.00000 0.01200
+SiT2 0.33333 0.66667 0.44379 1.00000 0.00870
+O1 0.33333 0.66667 0.25910 1.00000 0.03030
+O2 0.61640 0.01320 1.00250 1.00000 0.01950
 loop_
 _cod_related_entry_id
 _cod_related_entry_database
 _cod_related_entry_code
-1 AMCSD 0002336
+1 AMCSD 0005052

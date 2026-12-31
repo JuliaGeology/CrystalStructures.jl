@@ -32,6 +32,7 @@ reference(c), doi(c)                    # the paper that the structure is from
 density(c)                              # 3576.8 kg/m³
 spacing(c, Plane(1, 1, 1))              # 4.668 Å
 equivalents(c, Plane(1, 1, 1))          # the four octahedral planes
+valences(c), valence_misfit(c)          # bond-valence sums of the cations in oxides, and how far they are from the charges
 ```
 
 #### Transformations of an existing crystal

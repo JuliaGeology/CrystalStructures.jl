@@ -13,44 +13,38 @@
 # proper attribution is given to the journal article from which the
 # data were obtained.
 #
-data_9017403
+data_9008297
 loop_
 _publ_author_name
-'Drits, V. A.'
-'Guggenheim, S.'
-'Zviagina, B. B.'
-'Kogure, T.'
+'Perdikatsis, B.'
+'Burzlaff, H.'
 _publ_section_title
 ;
- Structures of the 2:1 layers of pyrophyllite and talc
- Note: structure is averaged to remove stacking disorder effects
+ Strukturverfeinerung am talk Mg3[(OH)2Si4O10]
 ;
-_journal_name_full               'Clays and Clay Minerals'
-_journal_page_first              574
-_journal_page_last               587
-_journal_volume                  60
-_journal_year                    2012
+_journal_name_full               'Zeitschrift fur Kristallographie'
+_journal_page_first              177
+_journal_page_last               186
+_journal_volume                  156
+_journal_year                    1981
 _chemical_compound_source        'Harford County, Maryland, USA'
 _chemical_formula_sum            'H2 Mg3 O12 Si4'
 _chemical_name_mineral           Talc
 _space_group_IT_number           2
-_space_group_name_Hall           '-C 1'
-_space_group_name_H-M_alt        'C -1'
+_symmetry_space_group_name_Hall  '-P 1 (1/2*x+1/2*y,1/2*x-1/2*y,-z)'
 _symmetry_space_group_name_H-M   'C -1'
-_cell_angle_alpha                90.69
-_cell_angle_beta                 90.9
-_cell_angle_gamma                90
+_cell_angle_alpha                90.46
+_cell_angle_beta                 98.68
+_cell_angle_gamma                90.09
+_cell_length_a                   5.290
+_cell_length_b                   9.173
+_cell_length_c                   9.460
 _cell_formula_units_Z            2
-_cell_length_a                   5.1848
-_cell_length_b                   8.9230
-_cell_length_c                   9.19
-_cell_volume                     425.083
-_database_code_amcsd             0020723
-_exptl_crystal_density_diffrn    2.963
-_cod_data_source_file            inputs/fixed/downloads/14/14603.cif
-_cod_data_source_block           14603
-_cod_original_formula_sum        'Mg3 Si4 O12 H2'
-_cod_database_code               9017403
+_cell_volume                     453.774
+_database_code_amcsd             0010839
+_exptl_crystal_density_diffrn    2.776
+_cod_original_formula_sum        'Si4 Mg3 O12 H2'
+_cod_database_code               9008297
 loop_
 _space_group_symop_operation_xyz
 x,y,z
@@ -58,39 +52,42 @@ x,y,z
 -x,-y,-z
 1/2-x,1/2-y,-z
 loop_
+_atom_site_aniso_label
+_atom_site_aniso_U_11
+_atom_site_aniso_U_22
+_atom_site_aniso_U_33
+_atom_site_aniso_U_12
+_atom_site_aniso_U_13
+_atom_site_aniso_U_23
+Si1 0.00870 0.00740 0.00950 0.00020 0.00140 0.00000
+Si2 0.00860 0.00740 0.00970 0.00030 0.00190 -0.00030
+Mg1 0.00760 0.00690 0.00970 0.00010 0.00170 -0.00010
+Mg2 0.00780 0.00690 0.01010 0.00000 0.00150 -0.00040
+O1 0.01000 0.00940 0.01060 0.00000 0.00170 -0.00010
+O2 0.01210 0.01020 0.01100 0.00050 0.00170 -0.00010
+O3 0.01030 0.00940 0.00970 0.00000 0.00120 0.00000
+O4 0.01040 0.01360 0.01330 0.00440 0.00150 -0.00100
+O5 0.01120 0.01410 0.01240 -0.00320 0.00220 0.00000
+O6 0.01620 0.00850 0.01200 0.00020 0.00240 0.00020
+loop_
 _atom_site_label
 _atom_site_fract_x
 _atom_site_fract_y
 _atom_site_fract_z
-_atom_site_type_symbol
-_atom_site_attached_hydrogens
-Mg1 0.00000 0.00000 0.00000 Mg 0
-Mg2 0.50000 0.16659 0.00000 Mg 0
-Si1 0.83367 0.16683 0.29100 Si 0
-Si2 0.33367 0.33317 0.29100 Si 0
-O1 0.33361 0.33303 0.11760 O 0
-O2 0.83361 0.16698 0.11760 O 0
-O-h1 0.33297 0.00000 0.11260 O 0
-Ob1 0.35160 0.50000 0.34810 O 0
-Ob2 0.57486 0.24099 0.34890 O 0
-Ob3 0.07485 0.25901 0.34890 O 0
-H 0.33302 0.00153 0.20300 H 0
-loop_
-_cod_changelog_entry_id
-_cod_changelog_entry_author
-_cod_changelog_entry_date
-_cod_changelog_entry_text
-1
-;cod-tools version 3.8.0
-Id: cif_guess_AMCSD_atom_types 9581 2023-05-17 12:35:41Z saulius
-;
-2023-05-18T08:46:46+03:00
-;Derived atom types and hydrogen counts
-from atom names that follow the AMCSD naming convention
-(Wat == water, O-H == hydroxyl).
-;
+_atom_site_U_iso_or_equiv
+Si1 0.24527 0.50259 0.29093 ?
+Si2 0.24590 0.83587 0.29108 ?
+Mg1 0.00000 0.00000 0.00000 ?
+Mg2 0.50012 0.83332 0.99994 ?
+O1 0.19910 0.83440 0.11760 ?
+O2 0.69700 0.66740 0.11260 ?
+O3 0.19800 0.50120 0.11760 ?
+O4 0.01990 0.92870 0.34810 ?
+O5 0.52020 0.91090 0.34940 ?
+O6 0.24290 0.66990 0.34840 ?
+H 0.71900 0.66900 0.20300 0.00760
 loop_
 _cod_related_entry_id
 _cod_related_entry_database
 _cod_related_entry_code
-1 AMCSD 0020723
+1 AMCSD 0010839

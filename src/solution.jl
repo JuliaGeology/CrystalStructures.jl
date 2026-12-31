@@ -12,7 +12,10 @@ end
 function unlike(a::Site, b::Site)
     d = 0.0
     for (i, q) in enumerate(a.species)          # an element may be listed twice, as Fe²⁺ and Fe³⁺
-        first = true; for j in 1:i-1; first &= a.species[j].number != q.number; end
+        first = true
+        for j in 1:i-1
+            first &= a.species[j].number != q.number
+        end
         first && (d += abs(share(a, q.number) - share(b, q.number)))
     end
     for q in b.species; share(a, q.number) == 0 && (d += q.occupancy); end
