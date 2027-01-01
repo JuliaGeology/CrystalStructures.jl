@@ -85,7 +85,7 @@ Here `c`, `a` and `b` are crystals, `M` is a 3 × 3 matrix of integers, `F` and 
 | `Slab(c, Plane(h, k, l), t; offset)` | 0 ≤ **n** · **x** − *z*₀ < *t* | Cut a layer of thickness `t` from `c` along the planes (*hkl*), starting `offset` from the origin. It repeats in two directions |
 | `terminations(c, Plane(h, k, l))` | | List the values of `offset` that cut `c` between two layers of atoms, and the width of each gap |
 | `s * (2, 3)`, `Crystal(s; vacuum=15)` | | Repeat the cell of the slab `s` 2 and 3 times along its axes; make a crystal of such slabs with 15 Å of empty space between them |
-| `p₁ ∪ p₂`, `union(pieces...)` | *ρ*₁ + *ρ*₂ | Put pieces together to an `Aggregate`, such as a twin or a rock; every piece keeps all its atoms |
+| `p₁ ∪ p₂`, `union(pieces...)` | *ρ*₁ + *ρ*₂ | Put pieces together to an `Aggregate`, such as a twin or a rock; every piece keeps all its atoms, so where two overlap they count twice |
 | `Tiling([a, b], [1, 1, 2])` | *ρ*(**x**) = Σ**ₙ** *ρ*ₚ₍**ₙ**₎(**x** − **t**ₙ) | Stack cells of `a` and `b` along c in the order `a`, `a`, `b`, and repeat: polytypes, twins, mixed layers. The cells need the same axes a and b, or with `stretch=0.02` nearly the same |
 | `Tiling([a, b], N)` | the same | Fill a block of cells: the one at `i`, `j`, `k` is `a` where `N[i, j, k]` is 1 and `b` where it is 2 |
 | `clashes(p₁ ∪ p₂)` | | List the atoms of different pieces that are too close to each other |
@@ -105,4 +105,4 @@ A number times a crystal is an amount (`2a`), a matrix times a crystal acts in s
 
 A structure is someone's measurement. Every `Crystal` has the `reference` and (when available) the `doi` of its source paper. These are read from the `.cif` file, stay when you change or convert the crystal, and are written with it. Please cite that paper when you use a structure.
 
-The 256 files in `data` are from the [Crystallography Open Database](https://www.crystallography.net) (COD), unchanged. COD [offers its records under CC0](https://www.crystallography.net/archives/2024/talks/NOBUGS-Talk/slides2-policy.pdf) (slide 9), and the files ask for "proper attribution to the journal article". Most came to COD from the American Mineralogist Crystal Structure Database (Downs & Hall-Wallace, 2003, American Mineralogist 88, 247).
+The 256 files in `data` are from the [Crystallography Open Database](https://www.crystallography.net) (COD), generally unchanged. COD [offers its records under CC0](https://www.crystallography.net/archives/2024/talks/NOBUGS-Talk/slides2-policy.pdf) (slide 9), and the files ask for "proper attribution to the journal article". Most came to COD from the American Mineralogist Crystal Structure Database (Downs & Hall-Wallace, 2003, American Mineralogist 88, 247).

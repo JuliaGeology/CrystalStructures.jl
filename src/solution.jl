@@ -157,22 +157,32 @@ function mix(ends::Vector{Crystal}, x::Vector{Float64}, tolerance::Float64, vaca
             throw(ArgumentError(string(a.name, " has ", missing_here, " sites that ", b.name, " has not, and lacks ", length(m.alone), " of its sites: `vacancies = true` leaves them partly empty")))
         B = adjugate(m.M) * (det(m.M) > 0 ? 1 : -1)
         P += y .* SVector(cell_parameters(Crystal(b; lattice=b.lattice * m.M)))
+        pairs = Tuple{Int, Int}[]
         for (i, j) in enumerate(m.partner)
-            j == 0 && continue
+            j == 0 || push!(pairs, (i, j))
+        end
+        for j in m.alone          # a site that an endmember before this one has brought, or a new one
+            s = b.sites[j]
+            place = B * s.position + m.shift
+            i = free_site(a.lattice, positions, species, length(a.sites), pairs, place, ishydrogen(s), tolerance)
+            if i == 0
+                push!(positions, place)
+                push!(moved, zeros(SVector{3, Float64}))
+                push!(filled, 0.0)
+                push!(species, Species[])
+                push!(strays, zeros(SMatrix{3, 3, Float64, 9}))
+                push!(unknown, false)
+                i = length(positions)
+            end
+            push!(pairs, (i, j))
+        end
+        for (i, j) in pairs
             δ = B * b.sites[j].position + m.shift - positions[i]
             moved[i] += y * (δ - round.(δ))
             filled[i] += y
             add!(species[i], b.sites[j].species, y)
             strays[i] += y * B * b.sites[j].displacement * B'
             unknown[i] |= iszero(b.sites[j].displacement)
-        end
-        for j in m.alone
-            push!(positions, B * b.sites[j].position + m.shift)
-            push!(moved, zeros(SVector{3, Float64}))
-            push!(filled, y)
-            push!(species, scaled(b.sites[j].species, y))
-            push!(strays, y * B * b.sites[j].displacement * B')
-            push!(unknown, iszero(b.sites[j].displacement))
         end
         name = string(name, " + ", round(y; digits=3), ' ', b.name)
         from = string(from, isempty(from) ? "" : " / ", cite(b))
@@ -186,6 +196,22 @@ function mix(ends::Vector{Crystal}, x::Vector{Float64}, tolerance::Float64, vaca
     end
     c = Crystal(name, turned * lattice_matrix(P...), S, a.symmetry; reference=isempty(from) ? "" : string("Mixture of: ", from), temperature=common([e.temperature for e in ends]), pressure=common([e.pressure for e in ends]))
     Crystal(c; symmetry=filter(op -> holds(c, op), c.symmetry))
+end
+
+"The nearest to `x` of the sites after the first `n` that no pair has yet and that hold hydrogen or not as asked, or 0 if none is within the tolerance."
+function free_site(A, positions, species, n, pairs, x, hydrogen, tolerance)
+    best = 0
+    least = tolerance
+    for i in n+1:length(positions)
+        any(p -> p[1] == i, pairs) && continue
+        (species[i][1].number == 1) == hydrogen || continue
+        d = periodic_distance(A, positions[i], x)
+        if d < least
+            best = i
+            least = d
+        end
+    end
+    best
 end
 
 ishydrogen(s::Site) = main_species(s).number == 1

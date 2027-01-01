@@ -51,6 +51,8 @@ lattice(s::Slab) = s.axes
 sites(s::Slab) = s.crystal.sites
 reference(s::Slab) = s.crystal.reference
 doi(s::Slab) = s.crystal.doi
+temperature(s::Slab) = s.crystal.temperature
+pressure(s::Slab) = s.crystal.pressure
 volume(s::Slab) = area(s) * thickness(s)
 
 "One cell of a slab, as a finite piece."
@@ -70,11 +72,7 @@ Base.show(io::IO, s::Slab) = print(io, "Slab of ", s.crystal.name, ", ", round(t
 
 Base.:*(s::Slab, n::NTuple{2, Integer}) = all(>(0), n) ? Slab(s.crystal, s.layer, hcat(s.axes[:, 1] * n[1], s.axes[:, 2] * n[2]), s.corner, s.middle) : throw(ArgumentError("there has to be at least one cell along each axis"))
 Base.:+(s::Slab, v::AbstractVector{<:Real}) = Slab(s.crystal + v, s.layer + v, s.axes, s.corner + SVector{3, Float64}(v), s.middle)
-Base.:-(s::Slab, v::AbstractVector{<:Real}) = s + (-v)
-function Base.:*(F::Map, s::Slab)
-    Slab(F * s.crystal, F * s.layer, F * s.axes, F * s.corner, [F * m for m in s.middle])
-end
-Base.:*(F::AbstractMatrix{<:Real}, s::Slab) = Map(F) * s
+Base.:*(F::Map, s::Slab) = Slab(F * s.crystal, F * s.layer, F * s.axes, F * s.corner, [F * m for m in s.middle])
 
 """
     Crystal(slab; vacuum = 15)

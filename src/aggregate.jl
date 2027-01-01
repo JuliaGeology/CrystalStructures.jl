@@ -19,10 +19,7 @@ Base.union(a::Aggregate, b::Aggregate) = Aggregate([a.pieces; b.pieces])
 
 Base.intersect(x::Aggregate, r::Region) = Aggregate([p ∩ r for p in x.pieces])
 Base.:+(x::Aggregate, v::AbstractVector{<:Real}) = Aggregate([p + v for p in x.pieces])
-Base.:-(x::Aggregate, v::AbstractVector{<:Real}) = x + (-v)
 Base.:*(F::Map, x::Aggregate) = Aggregate([F * p for p in x.pieces])
-Base.:*(F::AbstractMatrix{<:Real}, x::Aggregate) = Map(F) * x
-Base.:*(F::UniformScaling, x::Aggregate) = Map(F.λ, 0, 0, 0, F.λ, 0, 0, 0, F.λ) * x
 function sites(x::Aggregate)
     out = Site[]
     for p in x.pieces
@@ -40,6 +37,8 @@ function volume(x::Aggregate)
 end
 reference(x::Aggregate) = join(unique!([cite(p.crystal) for p in x.pieces if !isempty(cite(p.crystal))]), " / ")
 doi(::Aggregate) = ""
+temperature(x::Aggregate) = common([temperature(p) for p in x.pieces])
+pressure(x::Aggregate) = common([pressure(p) for p in x.pieces])
 Base.show(io::IO, x::Aggregate) = print(io, "Aggregate of ", length(x.pieces), " pieces (", join(unique!([p.crystal.name for p in x.pieces]), ", "), ") with ", natoms(x), " atoms")
 
 struct AllAtoms{P<:Piece}
@@ -98,11 +97,10 @@ function nearest_allowed(crystals::Vector{Crystal}, S::Vector{Site}, closeness::
     least = Dict{Tuple{UInt8, UInt8}, Float64}()
     done = Crystal[]
     for c in crystals
-        any(b -> b.sites == c.sites && b.name == c.name, done) && continue
+        any(b -> b.sites == c.sites && all(cell_parameters(b) .≈ cell_parameters(c)), done) && continue          # the same one, turned
         push!(done, c)
-        filled = [sum(q -> q.occupancy, s.species) for s in c.sites]
         for t in neighbours(c, DistanceRule(4.0))
-            filled[t.i] + filled[t.j] > 1.05 || continue               # (places of one split atom are nearer than two atoms can be)
+            filled(c.sites[t.i]) + filled(c.sites[t.j]) > 1.05 || continue               # (places of one split atom are nearer than two atoms can be)
             a, b = minmax(main_species(c.sites[t.i]).number, main_species(c.sites[t.j]).number)
             least[(a, b)] = min(get(least, (a, b), Inf), t.distance)
         end
@@ -110,7 +108,7 @@ function nearest_allowed(crystals::Vector{Crystal}, S::Vector{Site}, closeness::
     kind = [main_species(s).number for s in S]
     kinds = sort!(unique(kind))
     number = [searchsortedfirst(kinds, z) for z in kind]
-    [closeness * (1 - 1e-6) * get(least, minmax(y, z), covalent(y) + covalent(z)) for y in kinds, z in kinds], number
+    [closeness * (1 - 1e-6) * get(least, minmax(y, z), radius(y) + radius(z)) for y in kinds, z in kinds], number
 end
 
 "Pairs of atoms of different pieces nearer than the limit for their kinds, `number[site]`. They are sorted into cubes as wide as the largest limit: only atoms in cubes that touch can be near."
@@ -144,10 +142,6 @@ function too_near(found::Vector{Atom}, number::Vector{Int}, limits::Matrix{Float
         end
     end
     out
-end
-function covalent(z)
-    r = COVALENT_RADIUS[z]
-    isnan(r) ? 1.5 : r
 end
 
 """

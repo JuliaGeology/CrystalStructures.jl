@@ -68,8 +68,6 @@ function Base.:*(F::SMatrix{3, 3, Float64, 9}, c::Crystal)
     abs(det(F)) > 1e-9 || throw(ArgumentError("this map makes the crystal flat"))
     Crystal(c; lattice=A, symmetry=filter(op -> norm(op.rotation' * G * op.rotation - G) < 1e-6 * norm(G), c.symmetry))
 end
-Base.:*(F::AbstractMatrix{<:Real}, c::Crystal) = SMatrix{3, 3, Float64, 9}(F) * c
-Base.:*(F::UniformScaling, c::Crystal) = SMatrix{3, 3, Float64, 9}(F.λ, 0, 0, 0, F.λ, 0, 0, 0, F.λ) * c
 
 """
     crystal + v
@@ -77,7 +75,9 @@ Base.:*(F::UniformScaling, c::Crystal) = SMatrix{3, 3, Float64, 9}(F.λ, 0, 0, 0
 The crystal moved by the Cartesian vector `v` (Å), such as `cartesian(crystal, Direction(1, 1, 0)) / 2`. The axes stay, so for an endless crystal this is another choice of origin.
 """
 Base.:+(c::Crystal, v::AbstractVector{<:Real}) = shifted(c, inv(c.lattice) * SVector{3, Float64}(v))
-Base.:-(c::Crystal, v::AbstractVector{<:Real}) = c + (-v)
+
+"A crystal with a right-handed cell: the axes of a left-handed one turned round."
+right_handed(c::Crystal) = det(c.lattice) > 0 ? c : c * SMatrix{3, 3, Int, 9}(-I)
 
 "A crystal moved by a vector in fractional coordinates."
 shifted(c::Crystal, v::SVector{3, Float64}) =

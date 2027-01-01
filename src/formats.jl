@@ -59,7 +59,7 @@ end
     write_crystal(path, crystal, format = file_format(path))
     write_crystal(io, crystal, format)
 
-Write a structure to a file. A CIF has the symmetry operations and one site of each kind, a POSCAR all sites, which cannot be shared. For pieces, slabs and aggregates there is [`XYZ`](@ref). All have the reference.
+Write a structure to a file. A CIF has the symmetry operations and one site of each kind, but not how the crystal lies in space; a POSCAR has all sites, which cannot be shared. For pieces, slabs and aggregates there is [`XYZ`](@ref). All have the reference.
 """
 write_crystal(path::String, c::AbstractStructure) = write_crystal(path, c, file_format(path))
 write_crystal(::IO, ::AbstractStructure, format::FileFormat) = throw(ArgumentError("this format is for crystals with a cell; write pieces, slabs and aggregates as XYZ, or a slab as `Crystal(slab)`"))

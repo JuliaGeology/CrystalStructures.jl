@@ -192,6 +192,12 @@ function extent(r::Either, B)
 end
 
 const Map = SMatrix{3, 3, Float64, 9}
+# each kind of structure and region has methods for `Map * x` and `x + v`, these make the others
+const Movable = Union{AbstractStructure, Region}
+Base.:*(F::AbstractMatrix{<:Real}, x::Movable) = Map(F) * x
+Base.:*(F::UniformScaling, x::Movable) = Map(F) * x
+Base.:-(x::Movable, v::AbstractVector{<:Real}) = x + (-v)
+
 function Base.:+(r::Convex, v::AbstractVector{<:Real})
     w = SVector{3, Float64}(v)
     Convex(r.normals, [d + dot(n, w) for (n, d) in zip(r.normals, r.distances)], nothing)
@@ -199,7 +205,6 @@ end
 Base.:+(r::Ball, v::AbstractVector{<:Real}) = Ball(r.radius, r.center + SVector{3, Float64}(v), nothing)
 Base.:+(r::Both, v::AbstractVector{<:Real}) = Both(r.a + v, r.b + v)
 Base.:+(r::Either, v::AbstractVector{<:Real}) = Either(r.a + v, r.b + v)
-Base.:-(r::Region, v::AbstractVector{<:Real}) = r + (-v)
 function Base.:*(F::Map, r::Convex)
     G = inv(F)'
     Convex([G * n for n in r.normals], r.distances, nothing)
@@ -211,8 +216,6 @@ function Base.:*(F::Map, r::Ball)
 end
 Base.:*(F::Map, r::Both) = Both(F * r.a, F * r.b)
 Base.:*(F::Map, r::Either) = Either(F * r.a, F * r.b)
-Base.:*(F::AbstractMatrix{<:Real}, r::Region) = Map(F) * r
-Base.:*(F::UniformScaling, r::Region) = Map(F.λ, 0, 0, 0, F.λ, 0, 0, 0, F.λ) * r
 
 "The faces of a convex region that it has corners on: each a list of these, in order around it (Å)."
 function faces(r::Convex)
@@ -264,13 +267,12 @@ struct Piece{R<:Region} <: AbstractStructure{0}
 end
 Base.intersect(p::Piece, r::Region) = Piece(p.crystal, p.region ∩ r, p.middle)
 Base.:+(p::Piece, v::AbstractVector{<:Real}) = Piece(p.crystal + v, p.region + v, p.middle)
-Base.:-(p::Piece, v::AbstractVector{<:Real}) = p + (-v)
 Base.:*(F::Map, p::Piece) = Piece(F * p.crystal, F * p.region, [F * m for m in p.middle])
-Base.:*(F::AbstractMatrix{<:Real}, p::Piece) = Map(F) * p
-Base.:*(F::UniformScaling, p::Piece) = Map(F.λ, 0, 0, 0, F.λ, 0, 0, 0, F.λ) * p
 sites(p::Piece) = p.crystal.sites
 reference(p::Piece) = p.crystal.reference
 doi(p::Piece) = p.crystal.doi
+temperature(p::Piece) = p.crystal.temperature
+pressure(p::Piece) = p.crystal.pressure
 volume(p::Piece) = volume(p.region)
 Base.show(io::IO, p::Piece) = print(io, "Piece of ", p.crystal.name, " with ", natoms(p), " atoms")
 

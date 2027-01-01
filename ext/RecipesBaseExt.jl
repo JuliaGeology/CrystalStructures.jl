@@ -5,7 +5,8 @@ using CrystalStructures: radius, site_color
 
 @recipe function plot(c::AbstractCrystal; cells=(1, 1, 1), complete=true, rule=RadiusRule())
     d = drawing(c; cells, complete, rule, polyhedra=false)
-    title --> c.name
+    S = sites(c)
+    title --> CrystalStructures.title(c)
     legend --> true
     aspect_ratio --> :equal
     grid --> false
@@ -25,9 +26,9 @@ using CrystalStructures: radius, site_color
         linewidth --> 2
         path([(d.positions[i], d.positions[j]) for (i, j) in d.bonds])
     end
-    for name in unique(join(symbol.(s.species), '/') for s in c.sites)
-        own = [k for k in eachindex(d.sites) if join(symbol.(c.sites[d.sites[k]].species), '/') == name]
-        s = c.sites[d.sites[own[1]]]
+    for name in unique(join(symbol.(s.species), '/') for s in S)
+        own = [k for k in eachindex(d.sites) if join(symbol.(S[d.sites[k]].species), '/') == name]
+        s = S[d.sites[own[1]]]
         r, g, b = round.(Int, 255 .* site_color(s))
         @series begin
             seriestype := :scatter3d

@@ -4,6 +4,7 @@
 Indices of something in a crystal: a [`Plane`](@ref) or a [`Direction`](@ref). The functions [`cartesian`](@ref), [`equivalents`](@ref), [`angle`](@ref) and `normalize` take either.
 """
 abstract type Miller end
+Base.broadcastable(m::Miller) = Ref(m)
 
 """
     Plane(h, k, l)
@@ -61,8 +62,8 @@ Base.angle(c::AbstractCrystal, d::Direction, p::Plane) = abs(90 - angle_between(
 Base.angle(c::AbstractCrystal, p::Plane, d::Direction) = angle(c, d, p)
 angle_between(u, v) = atand(norm(cross(u, v)), dot(u, v))
 
-"What a symmetry operation makes of a plane or a direction. (Of a plane: what its inverse does, which is in every group with it.)"
-(op::SymOp)(p::Plane) = Plane(op.rotation' * p.indices)
+"What a symmetry operation makes of a plane or a direction. The indices of a plane change by the inverse from the right, so that a direction in it stays in it."
+(op::SymOp)(p::Plane) = Plane(inv(op).rotation' * p.indices)
 (op::SymOp)(d::Direction) = Direction(op.rotation * d.indices)
 
 """

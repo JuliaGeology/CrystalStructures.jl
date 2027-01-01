@@ -105,14 +105,6 @@ function nearest_charge(number, around)
     sum, charge
 end
 
-function filled(s::Site)
-    x = 0.0
-    for q in s.species
-        x += q.occupancy
-    end
-    x
-end
-
 """
     valence_misfit(crystal)
 

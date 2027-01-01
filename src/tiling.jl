@@ -170,23 +170,24 @@ function sites(t::Tiling)
     end
     out
 end
-function Crystal(t::Tiling; name=join(unique!([p.name for p in used(t)]), " + "))
+function Crystal(t::Tiling; name=title(t))
     Crystal(name, lattice(t), sites(t); reference=reference(t), doi=doi(t), temperature=temperature(t), pressure=pressure(t))
 end
-Base.show(io::IO, t::Tiling) = print(io, "Tiling of ", join(size(t.pattern), " × "), " cells (", join(unique!([p.name for p in used(t)]), ", "), ") with ", natoms(t), " atoms")
+Base.show(io::IO, t::Tiling) = print(io, "Tiling of ", join(size(t.pattern), " × "), " cells (", title(t), ") with ", natoms(t), " atoms")
 
 Base.:*(t::Tiling, M::SMatrix{3, 3, Int, 9}) = Crystal(t) * M
 Base.:*(t::Tiling, M::AbstractMatrix{<:Union{Integer, Rational}}) = Crystal(t) * M
 Base.:*(t::Tiling, n::NTuple{3, Integer}) = Tiling(t.parts, repeat(t.pattern, n[1], n[2], n[3]))
 Base.:*(F::Map, t::Tiling) = Tiling([F * p for p in t.parts], t.pattern, [F * x for x in t.levels])
-Base.:*(F::AbstractMatrix{<:Real}, t::Tiling) = Map(F) * t
-Base.:*(F::UniformScaling, t::Tiling) = Map(F.λ, 0, 0, 0, F.λ, 0, 0, 0, F.λ) * t
 Base.:+(t::Tiling, v::AbstractVector{<:Real}) = Crystal(t) + v
-Base.:-(t::Tiling, v::AbstractVector{<:Real}) = Crystal(t) - v
 Base.intersect(t::Tiling, r::Region; whole=String[]) = intersect(Crystal(t), r; whole)
 Base.intersect(r::Region, t::Tiling; whole=String[]) = intersect(Crystal(t), r; whole)
 Slab(t::Tiling, p::Plane, thickness::Real; offset::Real=0, whole=String[]) = Slab(Crystal(t), p, thickness; offset, whole)
 write_crystal(io::IO, t::Tiling, format::Union{CIF, POSCAR}) = write_crystal(io, Crystal(t), format)
+primitive(t::Tiling) = primitive(Crystal(t))
+conventional(t::Tiling) = conventional(Crystal(t))
+find_symmetry(t::Tiling; tolerance::Real=0.01) = find_symmetry(Crystal(t); tolerance)
+symmetrize(t::Tiling; tolerance::Real=0.01) = symmetrize(Crystal(t); tolerance)
 title(t::Tiling) = join(unique!([p.name for p in used(t)]), " + ")
 
 """
@@ -204,7 +205,6 @@ function clashes(t::Tiling; closeness::Real=1)
     B = inv(A)
     n = length(list)
     cell = [round.(Int, B * a.position - s.position) for (a, s) in zip(list, S)]
-    filled = [sum(q -> q.occupancy, s.species) for s in S]
     # the atoms of the box, numbered as pieces, and after them their images that are near enough to matter
     margin = maximum(limits) * SVector(norm(B[1, :]), norm(B[2, :]), norm(B[3, :]))
     m = ceil.(Int, margin)
@@ -222,7 +222,7 @@ function clashes(t::Tiling; closeness::Real=1)
     end
     for q in too_near(found, number, limits)
         i, j, shift = q.a.site, q.b.site, q.b.cell
-        q.a.piece <= n && (i < j || i == j && upright(shift) == shift) && filled[i] + filled[j] > 1.05 || continue       # each pair once
+        q.a.piece <= n && (i < j || i == j && upright(shift) == shift) && filled(S[i]) + filled(S[j]) > 1.05 || continue       # each pair once
         # from the places in the box to those in the pattern
         a, b = list[i], list[j]
         shift += cell[i] - cell[j]

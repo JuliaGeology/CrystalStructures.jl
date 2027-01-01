@@ -71,8 +71,10 @@ function anions(c::AbstractCrystal, near::Vector{Contact})
     out
 end
 
-function radius(s::Site)
-    r = COVALENT_RADIUS[main_species(s).number]
+"Covalent radius (Å) of an element, or of the main one of a site; 1.5 where the table has none."
+radius(s::Site) = radius(main_species(s).number)
+function radius(number::Integer)
+    r = COVALENT_RADIUS[number]
     isnan(r) ? 1.5 : r
 end
 
@@ -84,8 +86,8 @@ function neighbours(c::AbstractCrystal, rule::ContactRule)
     out = Contact[]
     isempty(S) && return out
     reach = maximum(limit(rule, a, b) for a in S, b in S)
-    # cells to search: those that a sphere of radius `reach` around any point of the cell can touch
-    n = ntuple(k -> ceil(Int, reach * norm(B[k, :])) + 1, Val(3))
+    # from the nearest image, at most half a cell away along each axis, as many further cells as the reach crosses
+    n = ntuple(k -> floor(Int, reach * norm(B[k, :]) + 0.5 + 1e-9), Val(3))
     for i in eachindex(S), j in i:length(S)
         near = round.(Int, S[i].position - S[j].position)
         most = limit(rule, S[i], S[j])
@@ -127,10 +129,9 @@ function drawing(c::AbstractCrystal; cells::NTuple{3, Int}=(1, 1, 1), rule::Cont
     all(>(0), cells) || throw(ArgumentError("there has to be at least one cell along each axis"))
     chosen = Tuple{Int, SVector{3, Int}}[]
     ε = 1e-3
-    for i in eachindex(sites(c))
-        x = sites(c)[i].position
+    for (i, s) in enumerate(sites(c))
         for w in -1:cells[3], v in -1:cells[2], u in -1:cells[1]
-            y = x + SVector{3, Int}(u, v, w)
+            y = s.position + SVector{3, Int}(u, v, w)
             all(k -> -ε <= y[k] <= cells[k] + ε, 1:3) && push!(chosen, (i, SVector{3, Int}(u, v, w)))
         end
     end

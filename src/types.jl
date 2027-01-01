@@ -51,6 +51,15 @@ Site(position, species::Species) = Site(position, [species])
 "The same site after the change of coordinates x → W x + t, brought into the cell."
 carried(s::Site, W, t) = Site(inside.(W * s.position + t), copy(s.species), W * s.displacement * W')
 
+"The atoms on a site: less than one where it is partly empty."
+function filled(s::Site)
+    x = 0.0
+    for q in s.species
+        x += q.occupancy
+    end
+    x
+end
+
 "The species with the largest share of a site."
 function main_species(s::Site)
     best = s.species[1]
@@ -82,9 +91,11 @@ abstract type AbstractStructure{D} end
 """
     AbstractCrystal
 
-Anything made of atoms that repeats in all three directions: `AbstractStructure{3}`. A type of your own works with the functions of this package if it has the fields of [`Crystal`](@ref), or methods for [`lattice`](@ref), [`sites`](@ref), [`symmetry`](@ref), [`reference`](@ref) and [`doi`](@ref).
+Anything made of atoms that repeats in all three directions: `AbstractStructure{3}`. A type of your own works with the functions of this package if it has the fields of [`Crystal`](@ref), or methods for [`lattice`](@ref), [`sites`](@ref), [`symmetry`](@ref), [`reference`](@ref), [`doi`](@ref), [`temperature`](@ref) and [`pressure`](@ref).
 """
 const AbstractCrystal = AbstractStructure{3}
+
+Base.broadcastable(x::AbstractStructure) = Ref(x)          # one thing, as in `spacing.(crystal, planes)`
 
 "The axes of the cell as the columns of a matrix (Å)."
 lattice(c::AbstractCrystal) = c.lattice
@@ -96,7 +107,7 @@ symmetry(c::AbstractCrystal) = c.symmetry
 reference(c::AbstractCrystal) = c.reference
 "The digital object identifier of the paper that a structure is from; empty if it has none or it is not known."
 doi(c::AbstractCrystal) = c.doi
-"The temperature (K) at which a structure was measured; `NaN` if it is not known."
+"The temperature (K) at which a structure was measured; `NaN` if it is not known, or not the same for all parts of it."
 temperature(c::AbstractCrystal) = c.temperature
 "The pressure (GPa) at which a structure was measured; `NaN` if it is not known. The air is 0.0001 GPa, which many papers give as 0."
 pressure(c::AbstractCrystal) = c.pressure

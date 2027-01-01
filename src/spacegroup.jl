@@ -298,7 +298,8 @@ function primitive_of(letter::Char)
     SMatrix{3, 3, Float64, 9}(1, 0, 0, 0, 1, 0, 0, 0, 1)
 end
 
-function SpaceGroup(c::Crystal)
+function SpaceGroup(crystal::Crystal)
+    c = right_handed(crystal)          # a screw seen along left-handed axes turns the other way
     table = settings()
     g = matching(table, c)
     g === nothing || return g
@@ -310,6 +311,8 @@ function SpaceGroup(c::Crystal)
     end
     throw(ArgumentError(string("the symmetry operations of ", c.name, " make no space group: are all of them listed?")))
 end
+
+SpaceGroup(t::Tiling) = SpaceGroup(Crystal(t))
 
 "The setting that has the operations of a crystal as they are, but for the origin; one with the same origin if there is, or else the usual one."
 function matching(table, c::Crystal)
@@ -346,8 +349,9 @@ function origin(c::Crystal, ops, g::SpaceGroup)
         other = ops[findfirst(o -> o.rotation == op.rotation, ops)]
         W = round.(Int, B * op.rotation * P)
         d = B * (op.translation - other.translation)
+        D = one(W) - W
         for k in 1:3
-            push!(rows, (k == 1) * SVector(1, 0, 0) + (k == 2) * SVector(0, 1, 0) + (k == 3) * SVector(0, 0, 1) - W[k, :])
+            push!(rows, D[k, :])
             push!(right, d[k])
         end
     end

@@ -150,63 +150,82 @@ function tidy(x)
     abs(x - y) < 1e-3 ? y : x
 end
 
-"A symmetry operation from its form in a CIF, such as `1/2+x,-y,z`."
+"A symmetry operation from its form in a CIF, such as `1/2+x,-y,z` or `x,2x-y,z`."
 function SymOp(s::String)
     W = zeros(MMatrix{3, 3, Int, 9})
     w = zeros(MVector{3, Float64})
-    row = 1
-    sgn = 1
-    bytes = codeunits(s)
-    i = 1
-    n = length(bytes)
     bad() = throw(ArgumentError(string("not a symmetry operation: ", s)))
-    digit(b) = UInt8('0') <= b <= UInt8('9')
+    bytes = codeunits(s)
+    n = length(bytes)
+    row = 1
+    sgn = 1          # of the next term; 0 after one, until there is a sign
+    i = 1
     while i <= n
-        b = bytes[i] | 0x20                         # lower case
-        if bytes[i] == UInt8(',')
-            row += 1
-            sgn = 1
-            row <= 3 || bad()
-        elseif bytes[i] == UInt8('+') || bytes[i] == UInt8('-')
-            sgn = bytes[i] == UInt8('-') ? -1 : 1
-        elseif UInt8('x') <= b <= UInt8('z')
-            W[row, b - UInt8('x') + 1] += sgn
-            sgn = 1
-        elseif digit(bytes[i]) || bytes[i] == UInt8('.')
-            x = 0.0
-            place = 0.0
-            over = 0.0
-            slash = false
-            while i <= n && (digit(bytes[i]) || bytes[i] == UInt8('.') || bytes[i] == UInt8('/'))
-                if bytes[i] == UInt8('/')
-                    slash && bad()
-                    slash = true
-                elseif bytes[i] == UInt8('.')
-                    slash || place > 0 ? bad() : (place = 1.0)
-                else
-                    d = Float64(bytes[i] - UInt8('0'))
-                    if slash
-                        over = 10over + d
-                    elseif place > 0
-                        place /= 10
-                        x += d * place
-                    else
-                        x = 10x + d
-                    end
-                end
-                i += 1
-            end
-            slash && over == 0 && bad()
-            w[row] += sgn * (slash ? x / over : x)
-            sgn = 1
+        b = bytes[i]
+        if isblank(b)
+            i += 1
             continue
-        elseif !isblank(bytes[i])
+        elseif b == UInt8(',')
+            row += 1
+            row <= 3 || bad()
+            sgn = 1
+            i += 1
+            continue
+        elseif b == UInt8('+') || b == UInt8('-')
+            sgn = b == UInt8('-') ? -1 : 1
+            i += 1
+            continue
+        end
+        # a number, a letter, or a number of times a letter
+        sgn == 0 && bad()
+        start = i
+        x, i, whole = read_fraction(bytes, i)
+        isnan(x) && bad()
+        times = i <= n && bytes[i] == UInt8('*')
+        i += times
+        column = i <= n ? Int(bytes[i] | 0x20) - Int(UInt8('x')) + 1 : 0
+        if 1 <= column <= 3
+            whole || bad()
+            W[row, column] += sgn * round(Int, x)
+            i += 1
+        elseif times || i == start
             bad()
+        else
+            w[row] += sgn * x
+        end
+        sgn = 0
+    end
+    row == 3 && abs(det3(W)) == 1 || bad()
+    SymOp(SMatrix{3, 3, Int, 9}(W), SVector{3, Float64}(tidy(w[1]), tidy(w[2]), tidy(w[3])))
+end
+
+"The number at the byte `i`, such as `0.5`, `1/2` or `2`, the place after it, and whether it is a whole one: 1 if there is none, `NaN` if it cannot be read."
+function read_fraction(bytes, i)
+    above, j = read_decimal(bytes, i)
+    j == i && return 1.0, i, true
+    j <= length(bytes) && bytes[j] == UInt8('/') || return above, j, isinteger(above)
+    below, k = read_decimal(bytes, j + 1)
+    below > 0 ? above / below : NaN, k, false
+end
+
+"The number without a sign at the byte `i`, and the place after it, which is `i` if there is none."
+function read_decimal(bytes, i)
+    x = 0.0
+    scale = 1.0
+    point = false
+    while i <= length(bytes)
+        b = bytes[i]
+        if UInt8('0') <= b <= UInt8('9')
+            x = 10x + (b - UInt8('0'))
+            point && (scale *= 10)
+        elseif b == UInt8('.') && !point
+            point = true
+        else
+            break
         end
         i += 1
     end
-    row == 3 && abs(det(SMatrix{3, 3, Float64, 9}(W))) ≈ 1 || bad()
-    SymOp(SMatrix{3, 3, Int, 9}(W), SVector{3, Float64}(tidy(w[1]), tidy(w[2]), tidy(w[3])))
+    x / scale, i
 end
 
 """
@@ -326,52 +345,60 @@ function Crystal(b::CIFBlock)
     flag = firstof(b, ("_atom_site_calc_flag",))
     X, Y, Z = b["_atom_site_fract_x"], b["_atom_site_fract_y"], b["_atom_site_fract_z"]
     sites = Site[]
-    images = SVector{3, Float64}[]
-    strays = SMatrix{3, 3, Float64, 9}[]
     for i in eachindex(labels)
         !isempty(flag) && flag[i] == "dum" && continue                  # a dummy, not an atom
         (isunknown(X[i]) || isunknown(Y[i]) || isunknown(Z[i])) && throw(ArgumentError(string("no coordinates for the atom ", labels[i])))
         x = SVector{3, Float64}(cif_number(X[i]), cif_number(Y[i]), cif_number(Z[i]))
         z = element_of(isempty(symbols) || isunknown(symbols[i]) ? labels[i] : symbols[i])
         s = Species(z, isempty(occupancy) || isunknown(occupancy[i]) ? 1.0 : cif_number(occupancy[i]))
-        U = stray(b, A, i)
-        empty!(images)
-        empty!(strays)
-        for op in symmetry
-            y = mod.(op(x), 1.0)
-            turned = op.rotation * U * op.rotation'
-            j = 0
-            for k in eachindex(images)
-                periodic_distance(A, y, images[k]) < SAME_PLACE && (j = k; break)
-            end
-            if j == 0
-                push!(images, y)
-                push!(strays, turned)
-            else
-                strays[j] += turned
-            end
-        end
-        for (n, y) in enumerate(images)
-            V = strays[n] * (length(images) / length(symmetry))          # the mean over the operations that end here
-            j = 0
-            for k in eachindex(sites)
-                periodic_distance(A, y, sites[k].position) < SAME_PLACE && (j = k; break)
-            end
-            j == 0 ? push!(sites, Site(y, [s], V)) : (sites[j] = with(sites[j], s, V))
-        end
+        add_images!(sites, A, symmetry, Site(x, [s], stray(b, A, i)))
     end
     for s in sites
-        total = 0.0
-        for q in s.species
-            total += q.occupancy
-        end
-        total < 1.05 || throw(ArgumentError("a site holds more than one atom"))
+        filled(s) < 1.05 || throw(ArgumentError("a site holds more than one atom"))
     end
     name = firstof(b, ("_chemical_name_mineral", "_chemical_name_common", "_chemical_name_systematic"))
     paper = firstof(b, ("_journal_paper_doi", "_citation_doi"))
-    Crystal(isempty(name) || isunknown(name[1]) ? b.name : name[1], A, sites, symmetry; reference=citation(b), doi=isempty(paper) || isunknown(paper[1]) ? "" : paper[1],
-        temperature=condition(b, ("_diffrn_ambient_temperature", "_cell_measurement_temperature")), pressure=condition(b, ("_diffrn_ambient_pressure", "_cell_measurement_pressure")) / 1e6)          # from kPa
+    Crystal(
+        isempty(name) || isunknown(name[1]) ? b.name : name[1], A, sites, symmetry;
+        reference=citation(b),
+        doi=isempty(paper) || isunknown(paper[1]) ? "" : paper[1],
+        temperature=condition(b, ("_diffrn_ambient_temperature", "_cell_measurement_temperature")),
+        pressure=condition(b, ("_diffrn_ambient_pressure", "_cell_measurement_pressure")) / 1e6,          # from kPa
+    )
 end
+
+"Add what the operations make of one listed site, each place once; an atom on a place that is there already shares it."
+function add_images!(sites::Vector{Site}, A, symmetry, site::Site)
+    images = SVector{3, Float64}[]
+    strays = SMatrix{3, 3, Float64, 9}[]
+    for op in symmetry
+        y = mod.(op(site.position), 1.0)
+        turned = op.rotation * site.displacement * op.rotation'
+        k = place_of(A, y, images)
+        if k == 0
+            push!(images, y)
+            push!(strays, turned)
+        else
+            strays[k] += turned
+        end
+    end
+    share = length(images) / length(symmetry)
+    for (y, U) in zip(images, strays)
+        V = U * share          # the mean over the operations that end here
+        k = place_of(A, y, sites)
+        k == 0 ? push!(sites, Site(y, copy(site.species), V)) : (sites[k] = with(sites[k], site.species[1], V))
+    end
+end
+
+"The number of the first of these places that is the same as `x`, or 0."
+function place_of(A, x, places)
+    for (k, y) in enumerate(places)
+        periodic_distance(A, x, place(y)) < SAME_PLACE && return k
+    end
+    0
+end
+place(x::SVector{3, Float64}) = x
+place(s::Site) = s.position
 
 "The paper of a data block as text: authors (year) title. Journal volume, pages."
 function citation(b::CIFBlock)
@@ -400,27 +427,35 @@ end
 print_text(io, item, text) = print(io, item, "\n;\n", replace(text, "\n;" => "\n ;"), "\n;\n")
 
 "A symmetry operation as a CIF has it, such as `-x,y+1/2,z`."
-function Base.string(op::SymOp)
+function triplet(op::SymOp)
     out = ""
     for i in 1:3
         part = ""
         for j in 1:3
             w = op.rotation[i, j]
             w == 0 && continue
-            part = string(part, w < 0 ? "-" : isempty(part) ? "" : "+", "xyz"[j])
+            part = string(part, w < 0 ? "-" : isempty(part) ? "" : "+", abs(w) == 1 ? "" : string(abs(w)), "xyz"[j])
         end
         t = op.translation[i]
-        n = round(Int, 24t)
-        if abs(24t - n) < 1e-6
-            g = gcd(n, 24)
-            n == 0 || (part = string(part, n < 0 ? "-" : "+", abs(n) ÷ g, g == 24 ? "" : string("/", 24 ÷ g)))
-        else
-            part = string(part, t < 0 ? "-" : "+", abs(t))
-        end
+        size = fraction(abs(t))
+        size == "0" || (part = string(part, t < 0 ? "-" : "+", size))
         out = i == 1 ? part : string(out, ",", part)
     end
     out
 end
+
+"A number that is not negative, in 24ths if it is some of them, or else with nine decimals."
+function fraction(t)
+    n = round(Int, 24t)
+    if abs(24t - n) < 1e-6
+        g = gcd(n, 24)
+        return g == 24 ? string(n ÷ 24) : string(n ÷ g, "/", 24 ÷ g)
+    end
+    whole, rest = divrem(round(Int, 1e9 * t), 10^9)
+    string(whole, ".", lpad(string(rest), 9, '0'))
+end
+Base.print(io::IO, op::SymOp) = print(io, triplet(op))
+Base.show(io::IO, op::SymOp) = print(io, "SymOp(\"", triplet(op), "\")")
 
 """
     orbits(crystal) -> Vector{Vector{Int}}
@@ -456,7 +491,8 @@ function print_group(io::IO, c::Crystal)
     print(io, "'\n_space_group_name_Hall '", g.hall, "'\n")
 end
 
-function write_crystal(io::IO, c::Crystal, ::CIF)
+function write_crystal(io::IO, crystal::Crystal, ::CIF)
+    c = right_handed(crystal)          # lengths and angles do not tell the hand of the axes
     a, b, d, α, β, γ = cell_parameters(c)
     number(x) = string(round(x; digits=6))
     print(io, "data_", filter(!isspace, c.name), "\n_chemical_name_mineral '", filter(x -> x != '\'' && x != '\n' && x != '\r', c.name), "'\n")
@@ -470,7 +506,7 @@ function write_crystal(io::IO, c::Crystal, ::CIF)
     print_group(io, c)
     print(io, "loop_\n_space_group_symop_operation_xyz\n")
     for op in symmetry(c)
-        print(io, '\'', string(op), "'\n")
+        print(io, '\'', op, "'\n")
     end
     print(io, "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\n")
     first = [c.sites[orbit[1]] for orbit in orbits(c)]

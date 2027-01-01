@@ -61,6 +61,18 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         end
     end
 
+    @testset "symmetry operations as text" begin
+        @test SymOp("x,2x-y,z") == SymOp("x,2*x-y,z") == SymOp([1 0 0; 2 -1 0; 0 0 1], [0, 0, 0])
+        @test all(s -> string(SymOp(s)) == s, ("x,2x-y,z", "-y+1/2,x+2/3,-z+1/24", "x-1/4,y+2,z"))
+        @test repr(SymOp("x+1/2,-y,z")) == "SymOp(\"x+1/2,-y,z\")"
+        @test string(SymOp([1 0 0; 0 1 0; 0 0 1], [4e-5, 0.123456789, 0])) == "x+0.000040000,y+0.123456789,z"
+        @test all(s -> (@test_throws ArgumentError SymOp(s); true), ("2*,y,z", "1/2x,y,z", "x,y,z/2", "x,y", "x,y,z,x", "x,x+2y,z", "1/0+x,y,z", "x,y,w"))
+        # skewed axes and an origin that is a little off, through a file
+        for c in (Crystal(:halite) * [1 2 0; 0 1 0; 0 0 1], Crystal(:quartz) + [1e-4, 0, 0])
+            back = parse_crystal(sprint(write_crystal, c, CIF()))
+            @test length(back.sites) == length(c.sites) && Set(op.rotation for op in back.symmetry) == Set(op.rotation for op in c.symmetry)
+        end
+    end
     @testset "products of symmetry operations" begin
         screw = SymOp("-x,-y,z+1/2")
         @test screw^2 == SymOp("x,y,z+1") && screw^0 == one(SymOp) == one(screw) && screw^-1 == inv(screw) == SymOp("-x,-y,z-1/2")
@@ -171,6 +183,33 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         @test Crystal <: AbstractStructure{3} && AbstractCrystal === AbstractStructure{3}
     end
 
+    @testset "laws of the notation" begin
+        # whether two structures have the same atoms in the same places
+        function same(a, b)
+            P, Q = [collect(atoms(x ∩ Ball(9, [0.3, 0.2, 0.1]))) for x in (a, b)]
+            element(x, p) = main_species(sites(x)[p.site]).number
+            length(P) == length(Q) && all(p -> any(q -> norm(p.position - q.position) < 1e-6 && element(a, p) == element(b, q), Q), P)
+        end
+        F, G = rotation([1, 2, 3], 35), I + [0.02 0.01 0; 0 -0.01 0; 0 0 0.03]
+        M, N = [1 1 0; -1 1 0; 0 0 1], [1 0 1; 0 2 0; 0 0 1]
+        v = [0.7, -0.4, 1.1]
+        for c in (Crystal(:quartz), Crystal(:albite))
+            @test same((F * G) * c, F * (G * c)) && same(c * (M * N), (c * M) * N) && same((F * c) * M, F * (c * M))
+            @test same(F * (c + v), F * c + F * v) && same(c * M, c) && !same(F * c, c)
+            @test natoms(F * (c ∩ Ball(6))) == natoms((F * c) ∩ (F * Ball(6)))
+            @test cartesian(F * c, Plane(2, 1, 3)) ≈ F * cartesian(c, Plane(2, 1, 3))
+        end
+        for name in (:quartz, :spinel, :epidote)
+            c = Crystal(name)
+            ops = symmetry(c)[1:min(end, 48)]
+            p, d = Plane(2, 1, 3), Direction(1, 2, 3)
+            @test all((a * b)(x) == a(b(x)) for a in ops, b in ops, x in (p, d))
+            @test all(dot(op(p).indices, op(d).indices) == dot(p.indices, d.indices) for op in ops)
+            # as the operation does in space
+            W(op) = lattice(c) * op.rotation * inv(lattice(c))
+            @test all(cartesian(c, op(x)) ≈ W(op) * cartesian(c, x) for op in ops, x in (p, d))
+        end
+    end
     @testset "primitive and conventional cells" begin
         for name in Symbol.(MINERALS)          # every structure: there and back, with nothing lost
             c = Crystal(name)
@@ -256,6 +295,12 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         kinds(name) = [(symbol(Crystal(name).sites[o[1]].species[1]), length(o)) for o in orbits(Crystal(name))]
         @test sort(kinds(:quartz)) == [("O", 6), ("Si", 3)] && sort(kinds(:spinel)) == [("Al", 16), ("Mg", 8), ("O", 32)]
         @test all(n -> sort(reduce(vcat, orbits(Crystal(n)))) == eachindex(sites(Crystal(n))), (:albite, :beryl, :talc))
+        # a mirror makes the other hand of quartz, which has another space group and stays through files
+        q = Crystal(:quartz)
+        other = Diagonal([1, 1, -1]) * q
+        @test SpaceGroup(q).number == 154 && SpaceGroup(other).number == 152 && SpaceGroup(q * [1 0 0; 0 1 0; 0 0 -1]).number == 154
+        @test SpaceGroup(parse_crystal(sprint(write_crystal, other, CIF()))).number == 152
+        @test_throws ArgumentError solid_solution(q => 1, parse_crystal(sprint(write_crystal, other, CIF())) => 1)
         # the space group in a file
         text = sprint(write_crystal, Crystal(:spinel), CIF())
         @test occursin("_space_group_IT_number 227\n", text) && occursin("'F d -3 m :", text)
@@ -461,6 +506,11 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         q = Crystal(:quartz)
         @test_throws ArgumentError solid_solution(q => 1, Diagonal([1, 1, -1.0]) * q => 1)
         @test_throws ArgumentError solid_solution(q => 1, Crystal(:calcite) => 1)
+        # a site that only the second and the third have is one site
+        tr = Crystal(:tremolite)
+        bare = Crystal(tr; sites=filter(!CrystalStructures.ishydrogen, tr.sites))
+        mixed = solid_solution(bare => 1, tr => 1, tr => 2; vacancies=true)
+        @test length(bare.sites) < length(mixed.sites) == length(tr.sites) && length(mixed.symmetry) == length(tr.symmetry) && amount(mixed, "H") ≈ 3amount(tr, "H") / 4
         # four H for one Si
         gr, ka = Crystal(:grossular), Crystal(:katoite)
         @test_throws ArgumentError solid_solution(gr => 1, ka => 1)
@@ -571,6 +621,14 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
     end
 
     @testset "slabs" begin
+        # maps, moves and conditions are there for every kind of structure
+        p = Crystal(:periclase)
+        layer, ball = Slab(p, Plane(0, 0, 1), 10), p ∩ Ball(6)
+        for x in (p, layer, ball, ball ∪ (ball + [20, 0, 0]), Tiling([p], [1, 1]))
+            @test volume(2I * x) ≈ 8volume(x) && natoms(2I * x) == natoms(x) && natoms(x - [0.1, 0.2, 0.3] + [0.1, 0.2, 0.3]) == natoms(x)
+            @test temperature(x) == 297.15 && pressure(x) == 1e-4
+        end
+        @test spacing.(p, [Plane(1, 0, 0), Plane(2, 0, 0)]) ≈ [1, 1 / 2] * spacing(p, Plane(1, 0, 0))
         for (name, p) in ((:quartz, Plane(1, 0, 1)), (:calcite, Plane(1, 0, 4)), (:albite, Plane(0, 1, 0)), (:spinel, Plane(1, 1, 1)), (:halite, Plane(1, 0, 0)), (:forsterite, Plane(3, -2, 5)))
             c = Crystal(name)
             d = spacing(c, p)
@@ -604,6 +662,10 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
     end
 
     @testset "aggregates" begin
+        # a strained copy has its own distances
+        q = Crystal(:quartz)
+        limits(crystals...) = CrystalStructures.nearest_allowed([crystals...], sites(q), 1.0)[1]
+        @test limits(q, 0.9I * q) ≈ 0.9limits(q) && limits(q, rotation([1, 2, 3], 40) * q) ≈ limits(q)
         rng = Xoshiro(3)
         q = Crystal(:quartz)
         box = Convex(q * (7, 7, 6))
@@ -648,6 +710,11 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
     end
 
     @testset "tilings" begin
+        # what works for a crystal works for a tiling
+        q = Crystal(:quartz)
+        double = Tiling([q], [1, 1])
+        @test length(primitive(double).sites) == 9 && SpaceGroup(Crystal(double; name="q")).number == 1 && SpaceGroup(double).number == 1
+        @test length(find_symmetry(double)) == 12 && length(symmetrize(double).symmetry) == 12 && volume(conventional(double)) ≈ volume(q)
         # translations that centre the cell as axes
         z = Crystal(:sphalerite)
         P = [1//2 0 1//2; -1//2 1//2 1//2; 0 -1//2 0]
@@ -784,6 +851,15 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
     end
 
     @testset "what is drawn" begin
+        # all neighbours, also across skewed and small cells: counted among the atoms in a ball
+        for c in (Crystal(:quartz), Crystal(:albite), primitive(Crystal(:halite)), primitive(Crystal(:spinel)), Crystal(:halite) * [1 2 0; 0 1 0; 0 0 1]), reach in (3.0, 7.0)
+            pairs = contacts(c, DistanceRule(reach))
+            for i in (1, length(sites(c)))
+                x = lattice(c) * sites(c)[i].position
+                around = count(a -> 0.1 < norm(a.position - x) <= reach, atoms(c ∩ Ball(reach + 0.1, x)))
+                @test count(p -> p.i == i, pairs) + count(p -> p.j == i, pairs) == around
+            end
+        end
         function around(c)
             n = zeros(Int, length(c.sites))
             for p in contacts(c)
@@ -843,6 +919,7 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         @test length(FastSystem(read_crystal(path("spinel")); shared=:main)) == 56
     end
     @testset "Plots recipe" begin
+        @test length(RecipesBase.apply_recipe(Dict{Symbol, Any}(), Tiling([Crystal(:quartz)], [1, 1]))) == 4
         r = RecipesBase.apply_recipe(Dict{Symbol, Any}(), read_crystal(path("spinel")))
         @test length(r) == 5 && sort([x.plotattributes[:label] for x in r]) == ["", "", "Al/Mg", "Mg/Al", "O"]
     end
