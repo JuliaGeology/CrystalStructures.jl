@@ -650,6 +650,13 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
             gaps = terminations(c, p)
             @test issorted(gaps; by=x -> -round(x[2]; digits=6)) && all(((o, g),) -> all(a -> abs(n ⋅ a.position - o) > 0.4999g - 1e-3, atoms(c ∩ Ball(9))), gaps)
         end
+        # the shorter axis first, and of equally short ones those with an obtuse angle and simple indices
+        axes_of(name, p) = [round.(inv(Crystal(name).lattice) * w; digits=3) for w in eachcol(lattice(Slab(Crystal(name), p, 5)))]
+        @test axes_of(:quartz, Plane(1, 1, 0)) == [[0, 0, 1], [1, -1, 0]] && axes_of(:quartz, Plane(0, 0, 1)) == [[1, 0, 0], [0, 1, 0]]
+        @test axes_of(:forsterite, Plane(0, 0, 1)) == [[1, 0, 0], [0, 1, 0]] && axes_of(:forsterite, Plane(1, 0, 0)) == [[0, 0, 1], [0, -1, 0]]
+        angle(name, p) = acosd(dot(normalize.(eachcol(lattice(Slab(Crystal(name), p, 5))))...))
+        @test all(p -> angle(:halite, p) ≈ 120, equivalents(Crystal(:halite), Plane(1, 1, 1))) && angle(:calcite, Plane(0, 0, 1)) ≈ 120
+        @test all(p -> issorted(round.(norm.(eachcol(lattice(Slab(Crystal(:albite), p, 5)))); digits=6)), planes(Crystal(:albite), 2.5))
         @test area(Slab(Crystal(:spinel), Plane(1, 1, 1), 5)) ≈ sqrt(3) / 4 * cell_parameters(Crystal(:spinel))[1]^2          # with the centring of the cell
         k = Crystal(:calcite)
         p = Plane(1, 0, 4)

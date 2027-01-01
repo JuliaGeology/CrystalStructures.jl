@@ -8,6 +8,20 @@ A layer of a crystal between two planes `(h,k,l)`, from `offset` to `offset + th
 A slab as thick as a whole number of times `spacing(crystal, plane)` has just the composition and density of the crystal, wherever it starts; what differs with `offset` is which atoms are at its surfaces, see [`terminations`](@ref). With `whole = ["C"]` groups around these elements are not cut, see [`intersect`](@ref).
 
 `slab * (m, n)` has more cells along its axes, `Crystal(slab; vacuum)` is a crystal of slabs with empty space between them, and `slab ∩ region` a finite [`Piece`](@ref). `F * slab` and `slab + v` move it. The symmetry of a slab is not worked out.
+
+# Axes
+
+The axes `u` and `v` of a slab, the columns of `lattice(slab)`, are the two shortest translations along the plane, the shorter first and right-handed with the normal `n`; where several are equally short, a pair at 90° or more is taken (120° in a hexagonal net). In other words, they are a Gauss-reduced basis of the lattice in the plane, with fixed rules for its orientation and for ties:
+
+| Condition | Meaning |
+|:----------|:--------|
+| `norm(u) ≤ norm(v)` | The shorter axis comes first |
+| `2abs(u ⋅ v) ≤ u ⋅ u` | Neither axis gets shorter by adding or subtracting the other, so the angle is between 60° and 120° |
+| `cross(u, v) ⋅ n > 0` | Right-handed: the normal points out of the top of the slab |
+| `u ⋅ v ≤ 0`, if equally short axes allow it | The angle is 90° or more, and so 120° in a hexagonal net |
+| Simplest indices, then furthest along a, b and c | Settles any choice that is left |
+
+They span the smallest cell that repeats, never a larger centred one.
 """
 struct Slab <: AbstractStructure{2}
     crystal::Crystal
@@ -23,7 +37,7 @@ function Slab(c::Crystal, p::Plane, thickness::Real; offset::Real=0, whole=Strin
     Slab(c, Convex([n, -n], [offset + thickness, -offset]), hcat(u, v), zeros(SVector{3, Float64}), middles_or_none(c, whole))
 end
 
-"The two shortest translations along a plane (Å) that make up all others along it, right-handed with its normal, and the distance after which the crystal repeats across it."
+"The axes of a [`Slab`](@ref) along a plane (Å), and the distance after which the crystal repeats across it."
 function in_plane(c::AbstractCrystal, p::Plane)
     all(iszero, p.indices) && throw(ArgumentError("there is no plane (0 0 0)"))
     P = primitive_axes(c)
@@ -31,16 +45,47 @@ function in_plane(c::AbstractCrystal, p::Plane)
     n = round(1 / abs(det(P)))
     h = round.(Int, n * (P' * p.indices))
     h = div.(h, gcd(h[1], h[2], h[3]))
-    g, x, y = gcdx(h[1], h[2])
-    a, b = g == 0 ? (A[:, 1], A[:, 2]) : (A * SVector(h[2] ÷ g, -h[1] ÷ g, 0), A * SVector(x * h[3], y * h[3], -g))
-    while true
-        a ⋅ a > b ⋅ b && ((a, b) = (b, a))
-        k = round((a ⋅ b) / (a ⋅ a) * (1 - 1e-9))
-        k == 0 && break
-        b -= k * a
-    end
-    dot(cross(a, b), cartesian(c, p)) > 0 || ((a, b) = (b, a))
+    u, v = usual_pair(A, P, h, shortened(A, along_plane(h)...)...)
+    a, b = A * u, A * v
     a, b, abs(det(A)) / norm(cross(a, b))
+end
+
+"Two vectors of integers that make up all those at right angles to `h`, which has no common factor."
+function along_plane(h)
+    g, x, y = gcdx(h[1], h[2])
+    g == 0 && return SVector(1, 0, 0), SVector(0, 1, 0)
+    SVector(h[2] ÷ g, -h[1] ÷ g, 0), SVector(x * h[3], y * h[3], -g)
+end
+
+"Two vectors, counted along the axes `A`, made as short as they get by whole steps of each other (Gauss)."
+function shortened(A, u, v)
+    while true
+        a, b = A * u, A * v
+        if a ⋅ a > b ⋅ b
+            a, b = b, a
+            u, v = v, u
+        end
+        k = round(Int, (a ⋅ b) / (a ⋅ a) * (1 - 1e-9))
+        k == 0 && return u, v
+        v -= k * u
+    end
+end
+
+"Of all pairs as short as `u` and `v` that make up the same lattice, right-handed with the plane `h`, the one described at [`Slab`](@ref); `P` leads to the axes that the indices refer to."
+function usual_pair(A, P, h, u, v)
+    near = SVector{3, Int}[]
+    for j in -1:1, i in -1:1
+        push!(near, i * u + j * v)
+    end
+    as_short(w, x) = norm(A * w) < norm(A * x) + 1e-6
+    simplest(w) = (sum(abs, P * w), -(P * w)...)
+    rank(a, b) = ((A * a) ⋅ (A * b) > 1e-6, simplest(a), simplest(b))
+    best = dot(cross(u, v), h) > 0 ? (u, v) : (u, -v)
+    for a in near, b in near
+        cross(a, b) == h && as_short(a, u) && as_short(b, v) || continue
+        rank(a, b) < rank(best...) && (best = (a, b))
+    end
+    best
 end
 
 normal(s::Slab) = normalize(cross(s.axes[:, 1], s.axes[:, 2]))
