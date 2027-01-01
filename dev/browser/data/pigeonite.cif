@@ -13,28 +13,26 @@
 # proper attribution is given to the journal article from which the
 # data were obtained.
 #
-data_9013706
+data_9003058
 loop_
 _publ_author_name
-'Alvaro, M.'
-'Nestola, F.'
-'Ballaran, T. B.'
 'Camara, F.'
+'Carpenter, M. A.'
 'Domeneghetti, M. C.'
 'Tazzoli, V.'
 _publ_section_title
 ;
- High-pressure phase transition of a natural pigeonite
- Note: P = 0.0001 GPa
+ Coupling between non-convergent ordering and transition temperature
+ in the C2/c - P2_1/c phase transition in pigeonite
+ Sample: BTS-308 n.17-1, before heat treatment
 ;
 _journal_name_full               'American Mineralogist'
-_journal_page_first              300
-_journal_page_last               311
-_journal_paper_doi               10.2138/am.2010.3175
-_journal_volume                  95
-_journal_year                    2010
+_journal_page_first              1115
+_journal_page_last               1128
+_journal_volume                  88
+_journal_year                    2003
 _chemical_compound_source        'Parana, Brazil'
-_chemical_formula_sum            'Al0.02 Ca0.121 Fe1.008 Mg0.871 O6 Si1.98'
+_chemical_formula_sum            'Ca0.195 Fe0.838 Mg0.922 Mn0.027 O6 Si2'
 _chemical_name_mineral           Pigeonite
 _space_group_IT_number           14
 _symmetry_space_group_name_Hall  '-P 2ybc'
@@ -42,16 +40,15 @@ _symmetry_space_group_name_H-M   'P 1 21/c 1'
 _cell_angle_alpha                90
 _cell_angle_beta                 108.49
 _cell_angle_gamma                90
-_cell_length_a                   9.749
-_cell_length_b                   8.937
-_cell_length_c                   5.246
+_cell_length_a                   9.716
+_cell_length_b                   8.946
+_cell_length_c                   5.252
 _cell_formula_units_Z            4
-_cell_volume                     433.473
-_database_code_amcsd             0005003
-_diffrn_ambient_pressure         100
-_exptl_crystal_density_diffrn    3.593
-_cod_original_formula_sum        'Fe1.008 Mg.871 Ca.121 (Si1.98 Al.02) O6'
-_cod_database_code               9013706
+_cell_volume                     432.935
+_database_code_amcsd             0003147
+_exptl_crystal_density_diffrn    3.539
+_cod_original_formula_sum        'O6 Si2 Mg.922 Fe.838 Mn.027 Ca.195'
+_cod_database_code               9003058
 loop_
 _space_group_symop_operation_xyz
 x,y,z
@@ -59,29 +56,52 @@ x,1/2-y,1/2+z
 -x,1/2+y,1/2-z
 -x,-y,-z
 loop_
+_atom_site_aniso_label
+_atom_site_aniso_U_11
+_atom_site_aniso_U_22
+_atom_site_aniso_U_33
+_atom_site_aniso_U_12
+_atom_site_aniso_U_13
+_atom_site_aniso_U_23
+O1A 0.00500 0.00800 0.01000 0.00000 0.00200 0.00000
+O1b 0.00600 0.00800 0.01000 0.00100 0.00200 0.00000
+O2A 0.01100 0.00700 0.01300 -0.00200 0.00500 -0.00100
+O2B 0.01400 0.01000 0.02000 -0.00700 0.00900 -0.00700
+O3A 0.00700 0.02400 0.02200 -0.00100 0.00400 0.00000
+O3B 0.00700 0.01900 0.01300 0.00100 0.00300 0.00800
+SiA 0.00500 0.00500 0.01000 -0.00100 0.00300 -0.00100
+SiB 0.00500 0.00500 0.00700 -0.00100 0.00300 -0.00100
+MgM1 0.00600 0.00600 0.00700 0.00000 0.00200 0.00000
+FeM1 0.00600 0.00600 0.00700 0.00000 0.00200 0.00000
+MnM1 0.00600 0.00600 0.00700 0.00000 0.00200 0.00000
+CaM2 0.00800 0.01500 0.00700 0.00100 0.00000 0.00200
+MgM2 0.00800 0.01500 0.00700 0.00100 0.00000 0.00200
+FeM2 0.00800 0.01500 0.00700 0.00100 0.00000 0.00200
+MnM2 0.00800 0.01500 0.00700 0.00100 0.00000 0.00200
+loop_
 _atom_site_label
 _atom_site_fract_x
 _atom_site_fract_y
 _atom_site_fract_z
 _atom_site_occupancy
 _atom_site_U_iso_or_equiv
-FeA 0.25050 0.65460 0.23220 0.25300 0.01040
-MgA 0.25050 0.65460 0.23220 0.74700 0.01040
-FeB 0.25580 0.01770 0.22940 0.75500 0.01350
-MgB 0.25580 0.01770 0.22940 0.12400 0.01350
-CaB 0.24600 0.03900 0.26400 0.12100 0.03000
-SiA 0.04280 0.34000 0.27450 0.99000 0.00860
-AlA 0.04280 0.34000 0.27450 0.01000 0.00860
-SiB 0.54820 0.83830 0.23840 0.99000 0.00890
-AlB 0.54820 0.83830 0.23840 0.01000 0.00890
-O1A 0.86700 0.33740 0.16800 1.00000 0.00800
-O1B 0.37300 0.83730 0.13300 1.00000 0.00900
-O2A 0.11800 0.49710 0.33000 1.00000 0.01200
-O2B 0.63300 0.98860 0.37200 1.00000 0.01700
-O3A 0.10000 0.25990 0.57200 1.00000 0.02000
-O3B 0.60700 0.71300 0.48400 1.00000 0.01600
+O1A -0.13260 0.33810 0.16880 1.00000 0.00800
+O1b 0.37360 0.83640 0.13440 1.00000 0.00800
+O2A 0.12180 0.49940 0.33240 1.00000 0.01000
+O2B 0.62880 0.98790 0.37260 1.00000 0.01400
+O3A 0.10430 0.23910 0.07650 1.00000 0.01800
+O3B 0.60500 0.70970 0.48080 1.00000 0.01300
+SiA 0.04260 0.34050 0.27610 1.00000 0.00600
+SiB 0.54940 0.83740 0.23860 1.00000 0.00600
+MgM1 0.25040 0.65470 0.23190 0.75950 0.00600
+FeM1 0.25040 0.65470 0.23190 0.21550 0.00600
+MnM1 0.25040 0.65470 0.23190 0.00700 0.00600
+CaM2 0.25520 0.01900 0.22940 0.19500 0.01100
+MgM2 0.25520 0.01900 0.22940 0.16240 0.01100
+FeM2 0.25520 0.01900 0.22940 0.62220 0.01100
+MnM2 0.25520 0.01900 0.22940 0.02040 0.01100
 loop_
 _cod_related_entry_id
 _cod_related_entry_database
 _cod_related_entry_code
-1 AMCSD 0005003
+1 AMCSD 0003147
