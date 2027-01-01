@@ -1,12 +1,23 @@
 # What a drawing of a crystal shows, as plain coordinates: the extensions for Makie and Plots only pass it on.
 
-"Pauling electronegativity of the elements that can be the anion of a mineral, 0 for all others (Allred 1961, J. Inorg. Nucl. Chem. 17:215; only their order is used)."
+# Pauling electronegativity of the elements that can be the anion of a mineral, 0 for all others
+# (Allred 1961, J. Inorg. Nucl. Chem. 17:215; only their order is used).
 function anion_strength(z)
     z == 1 ? 2.20 : z == 6 ? 2.55 : z == 7 ? 3.04 : z == 8 ? 3.44 : z == 9 ? 3.98 : z == 15 ? 2.19 : z == 16 ? 2.58 : z == 17 ? 3.16 :
     z == 33 ? 2.18 : z == 34 ? 2.55 : z == 35 ? 2.96 : z == 52 ? 2.10 : z == 53 ? 2.66 : 0.0
 end
 
-"Two neighbours: site `i` of one cell and site `j` of the cell `shift` away, `distance` (Å) apart."
+"""
+    Contact
+
+Two neighbouring atoms of a crystal, as found by [`contacts`](@ref).
+
+# Fields
+
+- `i`, `j`: the numbers of their sites
+- `shift`: how many cells along each axis the cell of the second is from that of the first
+- `distance`: how far they are apart (Å)
+"""
 struct Contact
     i::Int
     j::Int
@@ -57,11 +68,11 @@ end
 """
     contacts(crystal, rule = RadiusRule()) -> Vector{Contact}
 
-The pairs of atoms that a [`ContactRule`](@ref) joins, each once.
+Find the pairs of atoms that a [`ContactRule`](@ref) joins, each once.
 """
 contacts(c::AbstractCrystal, rule::ContactRule=RadiusRule()) = prune(rule, c, neighbours(c, rule))
 
-"Which sites hold an anion: an element that can be one, and is not joined to a stronger one."
+# Which sites hold an anion: an element that can be one, and is not joined to a stronger one.
 function anions(c::AbstractCrystal, near::Vector{Contact})
     χ = [anion_strength(atomic_number(main_species(s))) for s in sites(c)]
     out = χ .> 0
@@ -71,14 +82,14 @@ function anions(c::AbstractCrystal, near::Vector{Contact})
     out
 end
 
-"Covalent radius (Å) of an element, or of the main one of a site; 1.5 where the table has none."
+# Covalent radius (Å) of an element, or of the main one of a site; 1.5 where the table has none.
 radius(s::Site) = radius(main_species(s).number)
 function radius(number::Integer)
     r = COVALENT_RADIUS[number]
     isnan(r) ? 1.5 : r
 end
 
-"All pairs of atoms within the limit of a rule, each once."
+# All pairs of atoms within the limit of a rule, each once.
 function neighbours(c::AbstractCrystal, rule::ContactRule)
     A = lattice(c)
     B = inv(A)
@@ -101,7 +112,16 @@ function neighbours(c::AbstractCrystal, rule::ContactRule)
     out
 end
 
-"The anions around a cation: the drawn atom at the middle, and the faces, each a list of corners (Å) in order around it."
+"""
+    Polyhedron
+
+The polyhedron that the anions around a cation make, part of a [`Drawing`](@ref).
+
+# Fields
+
+- `atom`: the number of the cation among the drawn atoms
+- `faces`: for each face its corners (Å), in order around it
+"""
 struct Polyhedron
     atom::Int
     faces::Vector{Vector{SVector{3, Float64}}}
@@ -123,7 +143,7 @@ end
 """
     drawing(crystal; cells = (1, 1, 1), rule = RadiusRule(), complete = true, polyhedra = true) -> Drawing
 
-The atoms in a block of `cells` along each axis, those on all its faces included, and what `rule` joins (see [`ContactRule`](@ref)). With `complete`, the anions around each cation of the block are drawn even if they lie outside. `polyhedra` are made for cations with at least four anions.
+Work out what to draw of a crystal: the atoms in a block of `cells` along each axis, those on all its faces included, and what `rule` joins (see [`ContactRule`](@ref)). With `complete`, the anions around each cation of the block are drawn even if they lie outside. `polyhedra` are made for cations with at least four anions.
 """
 function drawing(c::AbstractCrystal; cells::NTuple{3, Int}=(1, 1, 1), rule::ContactRule=RadiusRule(), complete::Bool=true, polyhedra::Bool=true)
     all(>(0), cells) || throw(ArgumentError("there has to be at least one cell along each axis"))
@@ -141,7 +161,7 @@ end
 """
     drawing(piece; rule = RadiusRule(), complete = false, polyhedra = false) -> Drawing
 
-The atoms of a piece of a crystal, and the edges of its region if that is a [`Convex`](@ref).
+Work out what to draw of a piece: its atoms, and the edges of its region if that is a [`Convex`](@ref).
 """
 drawing(p::Piece; rule::ContactRule=RadiusRule(), complete::Bool=false, polyhedra::Bool=false) =
     joined_up(p.crystal, [(a.site, a.cell) for a in atoms(p)], region_edges(p.region), rule, complete, polyhedra)
@@ -151,7 +171,7 @@ drawing(s::Slab; kw...) = drawing(Piece(s); kw...)
 """
     drawing(aggregate; ...) -> Drawing
 
-The pieces of an aggregate, with nothing joined between them.
+Work out what to draw of an aggregate: its pieces, with nothing joined between them.
 """
 function drawing(x::Aggregate; kw...)
     out = Drawing(SVector{3, Float64}[], Int[], Tuple{Int, Int}[], Tuple{SVector{3, Float64}, SVector{3, Float64}}[], Polyhedron[])
@@ -176,7 +196,7 @@ end
 region_edges(::Region) = Tuple{SVector{3, Float64}, SVector{3, Float64}}[]
 region_edges(r::Convex) = [(f[k], f[k == length(f) ? 1 : k + 1]) for f in faces(r) for k in eachindex(f)]
 
-"The drawing of the atoms `chosen`, by site and cell."
+# The drawing of the atoms `chosen`, by site and cell.
 function joined_up(c::AbstractCrystal, chosen, edges, rule, complete, polyhedra)
     A = lattice(c)
     S = sites(c)
@@ -230,7 +250,7 @@ function joined_up(c::AbstractCrystal, chosen, edges, rule, complete, polyhedra)
     Drawing(positions, site, bonds, edges, shapes)
 end
 
-"The edges of a block of cells."
+# The edges of a block of cells.
 function cell_edges(A, cells)
     out = Tuple{SVector{3, Float64}, SVector{3, Float64}}[]
     for k in 1:3
@@ -243,7 +263,8 @@ function cell_edges(A, cells)
     out
 end
 
-"The faces of the convex body with these corners, none if they lie in one plane. Every plane through three corners is tried: there are few."
+# The faces of the convex body with these corners, none if they lie in one plane. Every plane through
+# three corners is tried: there are few.
 function hull(p::Vector{SVector{3, Float64}})
     faces = Vector{SVector{3, Float64}}[]
     seen = SVector{3, Float64}[]
@@ -278,7 +299,7 @@ function hull(p::Vector{SVector{3, Float64}})
     faces
 end
 
-"Points of a plane with the normal `m`, in order around their middle."
+# Points of a plane with the normal `m`, in order around their middle.
 function around(q::Vector{SVector{3, Float64}}, m)
     middle = sum(q) / length(q)
     x = normalize(q[1] - middle)
@@ -286,7 +307,8 @@ function around(q::Vector{SVector{3, Float64}}, m)
     q[sortperm([atan(dot(v - middle, y), dot(v - middle, x)) for v in q])]
 end
 
-"Colour (red, green, blue) to draw a site in: that of its element, or the mean of its elements weighted by their shares."
+# Colour (red, green, blue) to draw a site in: that of its element, or the mean of its elements
+# weighted by their shares.
 function site_color(s::Site)
     r = g = b = 0.0
     total = 0.0
@@ -312,5 +334,9 @@ With Plots, use `plot(crystal)`.
 """
 function crystalplot end
 
-"See [`crystalplot`](@ref)."
+"""
+    crystalplot!(axis, crystal; kwargs...)
+
+Draw a crystal into an axis that is there already. The keywords are those of [`crystalplot`](@ref).
+"""
 function crystalplot! end

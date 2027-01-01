@@ -41,28 +41,50 @@ end
     cartesian(crystal, plane)
     cartesian(crystal, direction)
 
-The Cartesian vector of a direction (Å), or of a plane its reciprocal vector (1/Å), which is along the normal and has the length of one over the spacing.
+Return the Cartesian vector of a direction (Å), or of a plane its reciprocal vector (1/Å), which is along the normal and has the length of one over the spacing.
 """
 cartesian(c::AbstractCrystal, p::Plane) = inv(lattice(c))' * p.indices
 cartesian(c::AbstractCrystal, d::Direction) = lattice(c) * d.indices
 
-"Unit vector along a direction, or normal to a plane."
+"""
+    normalize(crystal, plane)
+    normalize(crystal, direction)
+
+Return the Cartesian unit vector normal to a [`Plane`](@ref) or along a [`Direction`](@ref).
+"""
 LinearAlgebra.normalize(c::AbstractCrystal, m::Miller) = normalize(cartesian(c, m))
 
-"Distance between neighbouring planes `(h,k,l)` (Å)."
+"""
+    spacing(crystal, plane) -> Float64
+
+Return the distance between neighbouring lattice planes `(h,k,l)` (Å).
+
+# Examples
+
+```jldoctest
+julia> round(spacing(Crystal(:halite), Plane(2, 0, 0)); digits=2)
+2.82
+
+```
+"""
 spacing(c::AbstractCrystal, p::Plane) = 1 / norm(cartesian(c, p))
 
 """
     angle(crystal, a, b)
 
-Angle in degrees between two directions, two planes (their normals), or a direction and a plane (0 if the direction lies in it).
+Return the angle in degrees between two directions, two planes (their normals), or a direction and a plane (0 if the direction lies in it).
 """
 Base.angle(c::AbstractCrystal, a::T, b::T) where {T<:Miller} = angle_between(cartesian(c, a), cartesian(c, b))
 Base.angle(c::AbstractCrystal, d::Direction, p::Plane) = abs(90 - angle_between(cartesian(c, d), cartesian(c, p)))
 Base.angle(c::AbstractCrystal, p::Plane, d::Direction) = angle(c, d, p)
 angle_between(u, v) = atand(norm(cross(u, v)), dot(u, v))
 
-"What a symmetry operation makes of a plane or a direction. The indices of a plane change by the inverse from the right, so that a direction in it stays in it."
+"""
+    op(plane) -> Plane
+    op(direction) -> Direction
+
+Apply a symmetry operation to a plane or a direction. The indices of a plane change by the inverse from the right, so that a direction in it stays in it.
+"""
 (op::SymOp)(p::Plane) = Plane(inv(op).rotation' * p.indices)
 (op::SymOp)(d::Direction) = Direction(op.rotation * d.indices)
 
@@ -71,11 +93,11 @@ angle_between(u, v) = atand(norm(cross(u, v)), dot(u, v))
     equivalents(crystal, direction)
     equivalents(crystal, plane; opposites = true)
 
-All planes or directions that symmetry makes equal to the given one, it and its opposite counted as one. With `opposites` they are two, as the faces of a crystal are, and the opposite is there only if symmetry has it.
+Return all planes or directions that symmetry makes equal to the given one, it and its opposite counted as one. With `opposites` they are two, as the faces of a crystal are, and the opposite is there only if symmetry has it.
 """
 equivalents(c::AbstractCrystal, m::Miller; opposites::Bool=false) = opposites ? unique!([op(m) for op in symmetry(c)]) : unique!([upright(op(m)) for op in symmetry(c)])
 
-"The one of `m` and its opposite whose last index that is not zero is positive."
+# The one of `m` and its opposite whose last index that is not zero is positive.
 upright(m::T) where {T<:Miller} = T(upright(m.indices))
 function upright(h::SVector{3, Int})
     for i in 3:-1:1
@@ -87,7 +109,7 @@ end
 """
     planes(crystal, nearest) -> Vector{Plane}
 
-All lattice planes whose spacing is at least `nearest` (Å), one of each kind that symmetry makes equal: that with the fewest negative indices. Multiples are there too, as (2 0 0) with half the spacing of (1 0 0).
+Find all lattice planes whose spacing is at least `nearest` (Å), one of each kind that symmetry makes equal: that with the fewest negative indices. Multiples are there too, as (2 0 0) with half the spacing of (1 0 0).
 """
 function planes(c::AbstractCrystal, nearest::Real)
     nearest > 0 || throw(ArgumentError("the least spacing has to be more than nothing: there is no end of planes"))
@@ -103,7 +125,11 @@ function planes(c::AbstractCrystal, nearest::Real)
     out
 end
 
-"The rotations of the crystal in Cartesian coordinates, each once: its point group."
+"""
+    point_group(crystal) -> Vector{SMatrix{3, 3}}
+
+Return the point group of a crystal: the rotations and reflections of its symmetry operations as matrices in Cartesian coordinates, each once.
+"""
 function point_group(c::AbstractCrystal)
     A = lattice(c)
     B = inv(A)

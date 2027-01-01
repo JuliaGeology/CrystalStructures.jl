@@ -1,6 +1,6 @@
 # The structure file of VASP: www.vasp.at/wiki/index.php/POSCAR
 
-"The words of a line, which has to be there."
+# The words of a line, which has to be there.
 line_at(lines, k) = k <= length(lines) ? lines[k] : throw(ArgumentError("the file ends too early"))
 function decimal(word::String)
     x = tryparse(Float64, word)
@@ -8,7 +8,8 @@ function decimal(word::String)
 end
 vector3(words) = length(words) >= 3 ? SVector{3, Float64}(decimal(words[1]), decimal(words[2]), decimal(words[3])) : throw(ArgumentError("a line has fewer than three numbers"))
 
-"The factors of the three Cartesian axes: three numbers, one for all, or minus the volume of the cell."
+# The factors of the three Cartesian axes: three numbers, one for all, or minus the volume of the
+# cell.
 function scales(words, A)
     length(words) >= 3 && return vector3(words)
     isempty(words) && throw(ArgumentError("the second line has no scale"))

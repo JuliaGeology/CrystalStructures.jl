@@ -19,7 +19,6 @@ makedocs(;
     pages=[
         "Home" => "index.md",
         (HAS_PAGE ? ["In the browser" => "web.md"] : [])...,
-        "Internals" => "internals.md",
     ],
 )
 

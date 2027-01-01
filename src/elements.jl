@@ -1,6 +1,6 @@
 # Properties of the elements, by atomic number, up to lawrencium. Tuples of one type, so that they compile to constants.
 
-"Symbols of the elements."
+# Symbols of the elements.
 const SYMBOLS = (
     "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg",
     "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca", "Sc", "Ti", "V", "Cr",
@@ -13,7 +13,8 @@ const SYMBOLS = (
     "Bk", "Cf", "Es", "Fm", "Md", "No", "Lr",
 )
 
-"Standard atomic weights (atomic mass units): Meija et al. 2016, Pure Appl. Chem. 88:265, as tabulated in ASE. The mass number of a long-lived isotope where there is no standard weight."
+# Standard atomic weights (atomic mass units): Meija et al. 2016, Pure Appl. Chem. 88:265, as
+# tabulated in ASE. The mass number of a long-lived isotope where there is no standard weight.
 const ATOMIC_MASS = (
     1.008, 4.002602, 6.94, 9.012183, 10.81, 12.011, 14.007, 15.999, 18.998403, 20.1797, 22.989769, 24.305,
     26.981538, 28.085, 30.973762, 32.06, 35.45, 39.948, 39.0983, 40.078, 44.955908, 47.867, 50.9415, 51.9961,
@@ -26,7 +27,8 @@ const ATOMIC_MASS = (
     247.07031, 251.07959, 252.083, 257.09511, 258.09843, 259.101, 262.11,
 )
 
-"Covalent radii (Å): Cordero et al. 2008, Dalton Trans. 2832, as tabulated in ASE; `NaN` where there is none."
+# Covalent radii (Å): Cordero et al. 2008, Dalton Trans. 2832, as tabulated in ASE; `NaN` where there
+# is none.
 const COVALENT_RADIUS = (
     0.31, 0.28, 1.28, 0.96, 0.84, 0.76, 0.71, 0.66, 0.57, 0.58, 1.66, 1.41,
     1.21, 1.11, 1.07, 1.05, 1.02, 1.06, 2.03, 1.76, 1.7, 1.6, 1.53, 1.39,
@@ -39,7 +41,7 @@ const COVALENT_RADIUS = (
     NaN, NaN, NaN, NaN, NaN, NaN, NaN,
 )
 
-"Colours to draw the elements in (red, green, blue): those of Jmol, as tabulated in ASE."
+# Colours to draw the elements in (red, green, blue): those of Jmol, as tabulated in ASE.
 const COLORS = (
     (1.000f0, 1.000f0, 1.000f0), (0.851f0, 1.000f0, 1.000f0), (0.800f0, 0.502f0, 1.000f0), (0.761f0, 1.000f0, 0.000f0),
     (1.000f0, 0.710f0, 0.710f0), (0.565f0, 0.565f0, 0.565f0), (0.188f0, 0.314f0, 0.973f0), (1.000f0, 0.051f0, 0.051f0),

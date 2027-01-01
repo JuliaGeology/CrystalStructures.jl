@@ -28,7 +28,7 @@ The structure file of VASP (`POSCAR`, `CONTCAR`, `.vasp`), version 5 or later, w
 """
 struct POSCAR <: FileFormat end
 
-"The format that the name of a file says it has; `CIF` where it says nothing."
+# The format that the name of a file says it has; `CIF` where it says nothing.
 function file_format(path::String)
     name = lowercase(basename(path))
     endswith(name, ".xyz") && return XYZ()
@@ -38,7 +38,7 @@ end
 """
     read_crystal(path, format = file_format(path)) -> Crystal
 
-The structure in a file, by default in the format that its name says. [`parse_crystal`](@ref) reads the text of one. See [`FileFormat`](@ref) for the formats there are and how to add one.
+Read the structure in a file, by default in the format that its name says. [`parse_crystal`](@ref) reads the text of one. See [`FileFormat`](@ref) for the formats there are and how to add one.
 """
 read_crystal(path::String) = read_crystal(path, file_format(path))
 read_crystal(path::String, format::FileFormat) = parse_crystal(read(path, String), format)
@@ -46,7 +46,7 @@ read_crystal(path::String, format::FileFormat) = parse_crystal(read(path, String
 """
     parse_crystal(text, format = CIF()) -> Crystal
 
-The structure in the text of a file.
+Read the structure in the text of a file.
 """
 parse_crystal(text::String) = parse_crystal(text, CIF())
 function parse_crystal(text::String, format::CIF)

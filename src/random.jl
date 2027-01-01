@@ -2,7 +2,8 @@
 
 const SPLIT = 1.1        # Å: partly filled places nearer than this are places of one atom (the shortest real distance is that of C and O, 1.2 Å, but for hydrogen)
 
-"One place to fill: the sites it may be on and the element there, with the probability of each. What is missing to 1 is the chance that it stays empty."
+# One place to fill: the sites it may be on and the element there, with the probability of each. What
+# is missing to 1 is the chance that it stays empty.
 struct Draw
     site::Vector{Int}
     number::Vector{UInt8}
@@ -11,9 +12,8 @@ end
 
 ispartial(s::Site) = length(s.species) > 1 || s.species[1].occupancy < 0.995
 
-"""
-The places that chance has to fill. Partly filled sites closer together than `SPLIT` count as one, on which at most one atom can be; hydrogen may be that near to other elements.
-"""
+# The places that chance has to fill. Partly filled sites closer together than `SPLIT` count as one,
+# on which at most one atom can be; hydrogen may be that near to other elements.
 function draws(c::Crystal)
     open = [i for i in eachindex(c.sites) if ispartial(c.sites[i])]
     group = collect(eachindex(open))
@@ -53,7 +53,7 @@ alike(a::Draw, b::Draw) = a.number == b.number && all(i -> abs(a.chance[i] - b.c
     rand([rng], crystal)
     rand([rng], crystal, n)
 
-One crystal, or `n`, with whole atoms: each shared or partly filled site of `crystal` gets a definite element or stays empty. On average over many the shares are those of `crystal`.
+Draw one crystal, or `n`, with whole atoms: each shared or partly filled site of `crystal` gets a definite element or stays empty. On average over many the shares are those of `crystal`.
 
 What is random is where the atoms are, not how many: among sites with the same shares, the number of each element is what the shares say, or if that is no whole number one of the two next to it. A larger cell therefore comes nearer to the composition: `rand(crystal * (4, 4, 2))`. The symmetry left is usually only the identity.
 

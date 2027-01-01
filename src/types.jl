@@ -14,10 +14,22 @@ struct Species
 end
 Species(symbol::Union{Symbol, AbstractString}, occupancy::Real=1.0) = Species(atomic_number(symbol), occupancy)
 
-"Atomic number of an element, from its symbol; 0 if there is none."
+# Atomic number of an element, from its symbol; 0 if there is none.
 find_element(symbol::AbstractString) = something(findfirst(==(symbol), SYMBOLS), 0)
 
-"Atomic number of an element or a species."
+"""
+    atomic_number(symbol) -> Int
+    atomic_number(species) -> Int
+
+Return the atomic number of an element, given by its symbol (a string or a `Symbol`), or of a [`Species`](@ref). An unknown symbol is an error.
+
+# Examples
+
+```jldoctest
+julia> atomic_number("Si")
+14
+```
+"""
 atomic_number(s::Species) = Int(s.number)
 function atomic_number(symbol::AbstractString)
     n = find_element(symbol)
@@ -25,11 +37,28 @@ function atomic_number(symbol::AbstractString)
 end
 atomic_number(symbol::Symbol) = atomic_number(String(symbol))
 
-"Symbol of an element, as a string."
+"""
+    symbol(number) -> String
+    symbol(species) -> String
+
+Return the symbol of an element, given by its atomic number, or of a [`Species`](@ref).
+
+# Examples
+
+```jldoctest
+julia> symbol(14)
+"Si"
+```
+"""
 symbol(number::Integer) = SYMBOLS[number]
 symbol(s::Species) = SYMBOLS[s.number]
 
-"Standard atomic weight (atomic mass units) of an element."
+"""
+    atomic_mass(number) -> Float64
+    atomic_mass(species) -> Float64
+
+Return the standard atomic weight (atomic mass units) of an element, given by its atomic number, or of a [`Species`](@ref), whatever its occupancy.
+"""
 atomic_mass(number::Integer) = ATOMIC_MASS[number]
 atomic_mass(s::Species) = ATOMIC_MASS[s.number]
 
@@ -48,10 +77,10 @@ end
 Site(position, species::Vector{Species}) = Site(position, species, zeros(SMatrix{3, 3, Float64, 9}))
 Site(position, species::Species) = Site(position, [species])
 
-"The same site after the change of coordinates x → W x + t, brought into the cell."
+# The same site after the change of coordinates x → W x + t, brought into the cell.
 carried(s::Site, W, t) = Site(inside.(W * s.position + t), copy(s.species), W * s.displacement * W')
 
-"The atoms on a site: less than one where it is partly empty."
+# The atoms on a site: less than one where it is partly empty.
 function filled(s::Site)
     x = 0.0
     for q in s.species
@@ -60,7 +89,11 @@ function filled(s::Site)
     x
 end
 
-"The species with the largest share of a site."
+"""
+    main_species(site) -> Species
+
+Return the species with the largest share of a [`Site`](@ref).
+"""
 function main_species(s::Site)
     best = s.species[1]
     for q in s.species
@@ -97,25 +130,59 @@ const AbstractCrystal = AbstractStructure{3}
 
 Base.broadcastable(x::AbstractStructure) = Ref(x)          # one thing, as in `spacing.(crystal, planes)`
 
-"The axes of the cell as the columns of a matrix (Å)."
+"""
+    lattice(crystal) -> SMatrix{3, 3}
+
+Return the axes of the unit cell in Cartesian coordinates (Å), as the columns of a matrix. Those of a [`Slab`](@ref) are two, in a 3 × 2 matrix.
+"""
 lattice(c::AbstractCrystal) = c.lattice
-"All sites of the cell."
+
+"""
+    sites(crystal) -> Vector{Site}
+
+Return all sites of the unit cell, those that symmetry makes equal among them. See [`orbits`](@ref) for which these are.
+"""
 sites(c::AbstractCrystal) = c.sites
-"All symmetry operations of the crystal."
+
+"""
+    symmetry(crystal) -> Vector{SymOp}
+
+Return the symmetry operations that a crystal lists, those of its file as a rule. See [`find_symmetry`](@ref) for finding them from the atoms.
+"""
 symmetry(c::AbstractCrystal) = c.symmetry
-"The paper that a structure is from, as text to cite; empty if it is not known."
+
+"""
+    reference(structure) -> String
+
+Return the paper that a structure is from, as text to cite; empty if it is not known.
+"""
 reference(c::AbstractCrystal) = c.reference
-"The digital object identifier of the paper that a structure is from; empty if it has none or it is not known."
+
+"""
+    doi(structure) -> String
+
+Return the digital object identifier of the paper that a structure is from; empty if it has none or it is not known.
+"""
 doi(c::AbstractCrystal) = c.doi
-"The temperature (K) at which a structure was measured; `NaN` if it is not known, or not the same for all parts of it."
+
+"""
+    temperature(structure) -> Float64
+
+Return the temperature (K) at which a structure was measured; `NaN` if it is not known, or not the same for all parts of it.
+"""
 temperature(c::AbstractCrystal) = c.temperature
-"The pressure (GPa) at which a structure was measured; `NaN` if it is not known. The air is 0.0001 GPa, which many papers give as 0."
+
+"""
+    pressure(structure) -> Float64
+
+Return the pressure (GPa) at which a structure was measured; `NaN` if it is not known, or not the same for all parts of it. The air is 0.0001 GPa, which many papers give as 0.
+"""
 pressure(c::AbstractCrystal) = c.pressure
 
 """
     displacements(crystal) -> Vector{SMatrix{3, 3}}
 
-How far the atoms of each of the [`sites`](@ref) stray from their place, by the motion of heat and by disorder: the mean squares ⟨uᵢ uⱼ⟩ (Å²) along the Cartesian axes. A third of the trace is the U of papers, the mean square along any one direction. Zero stands for not known.
+Return how far the atoms of each of the [`sites`](@ref) stray from their place, by the motion of heat and by disorder: the mean squares ⟨uᵢ uⱼ⟩ (Å²) along the Cartesian axes. A third of the trace is the U of papers, the mean square along any one direction. Zero stands for not known.
 """
 displacements(c::AbstractCrystal) = [lattice(c) * s.displacement * lattice(c)' for s in sites(c)]
 
@@ -153,7 +220,7 @@ function Base.hash(c::Crystal, h::UInt)
     hash(c.symmetry, hash(c.sites, hash(c.lattice, hash(c.name, hash(c.reference, hash(c.doi, h))))))
 end
 
-"What all of these have in common, or `NaN`."
+# What all of these have in common, or `NaN`.
 common(x) = !isempty(x) && all(==(first(x)), x) ? first(x) : NaN
 
 function Base.show(io::IO, c::Crystal)
@@ -177,7 +244,8 @@ function Base.show(io::IO, ::MIME"text/plain", c::Crystal)
     isempty(c.doi) || print(io, "\n  https://doi.org/", c.doi)
 end
 
-"The axes a, b, c as columns, from their lengths and the angles between them in degrees: y along b, x along a*."
+# The axes a, b, c as columns, from their lengths and the angles between them in degrees: y along b, x
+# along a*.
 function lattice_matrix(a, b, c, α, β, γ)
     cα, cβ, cγ = cosd(α), cosd(β), cosd(γ)
     az = (cβ - cγ * cα) / sind(α)
@@ -186,7 +254,19 @@ function lattice_matrix(a, b, c, α, β, γ)
     SMatrix{3, 3, Float64, 9}(a * sqrt(x²), a * cγ, a * az, 0, b, 0, 0, c * cα, c * sind(α))
 end
 
-"Lengths of the axes (Å) and the angles between them (degrees): a, b, c, α, β, γ."
+"""
+    cell_parameters(crystal)
+
+Return the lengths of the axes (Å) and the angles between them (degrees) as `(a, b, c, α, β, γ)`.
+
+# Examples
+
+```jldoctest
+julia> round.(cell_parameters(Crystal(:quartz)); digits=2)
+(4.91, 4.91, 5.41, 90.0, 90.0, 120.0)
+
+```
+"""
 function cell_parameters(c::AbstractCrystal)
     A = lattice(c)
     a, b, d = A[:, 1], A[:, 2], A[:, 3]
@@ -194,10 +274,28 @@ function cell_parameters(c::AbstractCrystal)
     (norm(a), norm(b), norm(d), angle(b, d), angle(a, d), angle(a, b))
 end
 
-"Volume of the unit cell (Å³)."
+"""
+    volume(crystal) -> Float64
+
+Return the volume of the unit cell (Å³).
+"""
 volume(c::AbstractCrystal) = abs(det(lattice(c)))
 
-"The number of atoms of each element in the unit cell, or in a piece of a crystal, as pairs of atomic number and number of atoms, in order of atomic number."
+"""
+    composition(structure) -> Vector{Pair{Int, Float64}}
+
+Count the atoms of each element in the unit cell, or in a piece of a crystal: pairs of atomic number and number of atoms, in order of atomic number. Shared and partly filled sites count by their occupancies.
+
+# Examples
+
+```jldoctest
+julia> composition(Crystal(:quartz))
+2-element Vector{Pair{Int64, Float64}}:
+  8 => 6.0
+ 14 => 3.0
+
+```
+"""
 function composition(c::AbstractStructure)
     n = zeros(length(SYMBOLS))
     for (s, m) in zip(sites(c), counts(c)), q in s.species
@@ -208,7 +306,19 @@ end
 
 const AMU_PER_A3 = 1660.53906892          # kg/m³ of one atomic mass unit per Å³ (CODATA 2022)
 
-"Density of the perfect crystal (kg/m³). Atoms missing from the structure file, often hydrogen, are missing here as well."
+"""
+    density(structure) -> Float64
+
+Return the density of the perfect crystal (kg/m³). Atoms missing from the structure file, often hydrogen, are missing here as well.
+
+# Examples
+
+```jldoctest
+julia> round(Int, density(Crystal(:quartz)))
+2649
+
+```
+"""
 function density(c::AbstractStructure)
     m = 0.0
     for (s, n) in zip(sites(c), counts(c)), q in s.species
@@ -217,7 +327,8 @@ function density(c::AbstractStructure)
     AMU_PER_A3 * m / volume(c)
 end
 
-"Distance (Å) between two places given by fractional coordinates, to the nearest periodic image (for distances that are small against the cell)."
+# Distance (Å) between two places given by fractional coordinates, to the nearest periodic image (for
+# distances that are small against the cell).
 function periodic_distance(lattice, x, y)
     δ = x - y
     norm(lattice * (δ - round.(δ)))

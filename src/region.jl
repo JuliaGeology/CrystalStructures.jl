@@ -64,7 +64,7 @@ end
 """
     form(crystal, plane => distance, ...; center = [0, 0, 0])
 
-The region within the given planes and all that symmetry makes of them, each at its distance (Å) from `center`: the shape of a crystal with these faces, such as `form(quartz, Plane(1, 0, 0) => 20, Plane(1, 0, 1) => 22, Plane(0, 1, 1) => 23)`. With distances proportional to the surface energies it is the shape in equilibrium (Wulff).
+Return the region within the given planes and all that symmetry makes of them, each at its distance (Å) from `center`: the shape of a crystal with these faces, such as `form(quartz, Plane(1, 0, 0) => 20, Plane(1, 0, 1) => 22, Plane(0, 1, 1) => 23)`. With distances proportional to the surface energies it is the shape in equilibrium (Wulff).
 
 A plane and its opposite are different faces, and both are there only if symmetry has both. Where it has not, as in {111} of sphalerite, give the opposite one too. Take the crystal as it comes: one that was multiplied by an uneven block of cells lists less symmetry.
 
@@ -85,7 +85,7 @@ function within(c, faces, symmetric, center)
     Convex(N, D)
 end
 
-"The corners of the region within these planes: where three of them meet that no other cuts off."
+# The corners of the region within these planes: where three of them meet that no other cuts off.
 function find_corners(N, D)
     out = SVector{3, Float64}[]
     flat = 1e-9 * (1 + maximum(abs, D; init=0.0))
@@ -110,7 +110,8 @@ function find_corners(N, D)
     out
 end
 
-"Whether planes with these normals close off a region on all sides, whatever their distances: there is no direction in which one can go on for ever."
+# Whether planes with these normals close off a region on all sides, whatever their distances: there
+# is no direction in which one can go on for ever.
 function encloses(N)
     flat = true
     for i in eachindex(N), j in 1:i-1
@@ -164,7 +165,8 @@ Base.in(x::SVector{3, Float64}, r::Either) = x in r.a || x in r.b
 Base.in(x::AbstractVector{<:Real}, r::Region) = SVector{3, Float64}(x) in r
 
 const EVERYWHERE = SVector(Inf, Inf, Inf)
-"The lowest and the highest coordinates `B * x` of the points of a region, or numbers beyond them; the lowest above the highest if there are none."
+# The lowest and the highest coordinates `B * x` of the points of a region, or numbers beyond them;
+# the lowest above the highest if there are none.
 function extent(r::Convex, B)
     r.closed || return -EVERYWHERE, EVERYWHERE
     low, high = EVERYWHERE, -EVERYWHERE
@@ -217,7 +219,7 @@ end
 Base.:*(F::Map, r::Both) = Both(F * r.a, F * r.b)
 Base.:*(F::Map, r::Either) = Either(F * r.a, F * r.b)
 
-"The faces of a convex region that it has corners on: each a list of these, in order around it (Å)."
+# The faces of a convex region that it has corners on: each a list of these, in order around it (Å).
 function faces(r::Convex)
     out = Vector{SVector{3, Float64}}[]
     flat = 1e-6
@@ -228,7 +230,11 @@ function faces(r::Convex)
     out
 end
 
-"Volume of a region (Å³). There is none for combinations with a ball or with `∪`."
+"""
+    volume(region) -> Float64
+
+Return the volume of a region (Å³), `Inf` if it is open. There is none for combinations with a ball or with `∪`.
+"""
 function volume(r::Convex)
     isempty(r.corners) && return r.closed ? 0.0 : Inf
     r.closed || return Inf
@@ -247,7 +253,7 @@ volume(r::Ball) = 4π / 3 * r.radius^3
     crystal ∩ region
     intersect(crystal, region; whole = [])
 
-A finite [`Piece`](@ref) of a crystal: its atoms in the region. They are not made until [`atoms`](@ref) asks for them.
+Cut a finite [`Piece`](@ref) from a crystal: its atoms in the region. They are not made until [`atoms`](@ref) asks for them.
 
 A cut goes between atoms wherever it falls. With `whole = ["C"]` each C and the atoms joined to it stay together, on the side that their middle is on: carbonate groups, or with `["H"]` hydroxyl and water. This is not possible for groups that share atoms without end, as the SiO₄ of quartz do.
 """
@@ -276,7 +282,7 @@ pressure(p::Piece) = p.crystal.pressure
 volume(p::Piece) = volume(p.region)
 Base.show(io::IO, p::Piece) = print(io, "Piece of ", p.crystal.name, " with ", natoms(p), " atoms")
 
-"From each site to the middle of the group that it is in: the atoms joined to one of these elements."
+# From each site to the middle of the group that it is in: the atoms joined to one of these elements.
 function middles(c::Crystal, elements::Vector{UInt8})
     A = c.lattice
     near = contacts(c)
@@ -340,10 +346,11 @@ struct Atoms{R<:Region}
     first::SVector{3, Int}             # the cells to look through
     size::SVector{3, Int}
 end
+
 """
     atoms(piece)
 
-The atoms of a piece of a crystal, one after the other as [`Atom`](@ref)s: `for a in atoms(piece)`, `collect(atoms(piece))`, `count(a -> a.position[3] > 0, atoms(piece))`. None are kept, so pieces can be larger than memory.
+Iterate over the atoms of a piece of a crystal, one after the other as [`Atom`](@ref)s: `for a in atoms(piece)`, `collect(atoms(piece))`, `count(a -> a.position[3] > 0, atoms(piece))`. None are kept, so pieces can be larger than memory.
 """
 function atoms(p::Piece)
     A = p.crystal.lattice
@@ -388,11 +395,23 @@ end
 """
     atoms(crystal)
 
-The atoms of the unit cell of a crystal.
+Return the atoms of the unit cell of a crystal.
 """
 atoms(c::AbstractCrystal) = (Atom(lattice(c) * s.position, i, zero(SVector{3, Int}), 1) for (i, s) in enumerate(sites(c)))
 
-"How many atoms a structure has: in one cell, if it repeats."
+"""
+    natoms(structure) -> Int
+
+Count the atoms of a structure: in one cell, if it repeats. Partly filled sites count as one.
+
+# Examples
+
+```jldoctest
+julia> natoms(Crystal(:halite) * (2, 2, 2))
+64
+
+```
+"""
 function natoms(x::AbstractStructure)
     n = 0
     for _ in atoms(x)
@@ -402,7 +421,7 @@ function natoms(x::AbstractStructure)
 end
 natoms(c::AbstractCrystal) = length(sites(c))
 
-"How many atoms there are on each site of the crystal."
+# How many atoms there are on each site of the crystal.
 counts(c::AbstractCrystal) = ones(Int, length(sites(c)))
 function counts(p::AbstractStructure)
     n = zeros(Int, length(sites(p)))

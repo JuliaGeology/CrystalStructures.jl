@@ -1,6 +1,8 @@
 # Solid solutions: the average structure of endmembers whose sites correspond
 
-"How two structures correspond: the cell `M` and the origin `shift` in which the second is most like the first, and for each site of the first that of the second (0: none), and the sites of the second without a partner."
+# How two structures correspond: the cell `M` and the origin `shift` in which the second is most like
+# the first, and for each site of the first that of the second (0: none), and the sites of the second
+# without a partner.
 struct Match
     M::SMatrix{3, 3, Int, 9}
     shift::SVector{3, Float64}
@@ -8,7 +10,8 @@ struct Match
     alone::Vector{Int}
 end
 
-"Half of what two sites differ by in their elements: 0 if they hold the same, 1 if nothing is the same."
+# Half of what two sites differ by in their elements: 0 if they hold the same, 1 if nothing is the
+# same.
 function unlike(a::Site, b::Site)
     d = 0.0
     for (i, q) in enumerate(a.species)          # an element may be listed twice, as Fe²⁺ and Fe³⁺
@@ -31,7 +34,8 @@ function share(s::Site, number)
     x
 end
 
-"The cells of lattice `B`, with axes of at most one step along each old one, whose lengths and angles are near those of `A` (within 15 % and 6°), of the same hand and size, the given one first."
+# The cells of lattice `B`, with axes of at most one step along each old one, whose lengths and angles
+# are near those of `A` (within 15 % and 6°), of the same hand and size, the given one first.
 function like_cells(A, B)
     out = SMatrix{3, 3, Int, 9}[]
     steps = [SVector(i, j, k) for k in -1:1 for j in -1:1 for i in -1:1]
@@ -49,7 +53,8 @@ function like_cells(A, B)
     out
 end
 
-"The best correspondence of two crystals: fewest sites without a partner within `tolerance` (Å), then the most alike elements, then the smallest moves."
+# The best correspondence of two crystals: fewest sites without a partner within `tolerance` (Å), then
+# the most alike elements, then the smallest moves.
 function match(a::Crystal, b::Crystal, tolerance::Float64)
     best = Match(SMatrix{3, 3, Int, 9}(1, 0, 0, 0, 1, 0, 0, 0, 1), zeros(SVector{3, Float64}), Int[], Int[])
     lowest = Inf
@@ -111,7 +116,7 @@ end
     solid_solution(a => x, b => y, ...; tolerance = 1.0, vacancies = false)
     solid_solution(x * a + y * b + ...; tolerance = 1.0, vacancies = false)
 
-The average structure of a solid solution of endmembers in these proportions of formula units: `solid_solution(Crystal(:phlogopite) => 2, Crystal(:annite) => 1)` is a biotite, and so is `Crystal(2phlogopite + annite)`. [`rand`](@ref) makes one with whole atoms of it.
+Return the average structure of a solid solution of endmembers in these proportions of formula units: `solid_solution(Crystal(:phlogopite) => 2, Crystal(:annite) => 1)` is a biotite, and so is `Crystal(2phlogopite + annite)`. [`rand`](@ref) makes one with whole atoms of it.
 
 The endmembers need the same kind of structure. Their cells may be set up along different axes or from another origin; corresponding sites are found, no more than `tolerance` (Å) apart, and shared by the elements of all endmembers. Hydrogen corresponds only to hydrogen. If one endmember has sites that another lacks, `vacancies = true` leaves them partly empty; without it that is an error, since often a file only fails to list its hydrogen. Endmembers with cells of different size have to be brought to the same first: `albite * (1, 1, 2)`.
 
@@ -198,7 +203,8 @@ function mix(ends::Vector{Crystal}, x::Vector{Float64}, tolerance::Float64, vaca
     Crystal(c; symmetry=filter(op -> holds(c, op), c.symmetry))
 end
 
-"The nearest to `x` of the sites after the first `n` that no pair has yet and that hold hydrogen or not as asked, or 0 if none is within the tolerance."
+# The nearest to `x` of the sites after the first `n` that no pair has yet and that hold hydrogen or
+# not as asked, or 0 if none is within the tolerance.
 function free_site(A, positions, species, n, pairs, x, hydrogen, tolerance)
     best = 0
     least = tolerance
@@ -224,14 +230,14 @@ function add!(to::Vector{Species}, species::Vector{Species}, x)
 end
 cite(c::Crystal) = isempty(c.doi) ? c.reference : string(c.reference, isempty(c.reference) ? "" : " ", "doi:", c.doi)
 
-"Whether an operation maps a crystal onto itself, elements and shape of the cell included."
+# Whether an operation maps a crystal onto itself, elements and shape of the cell included.
 function holds(c::Crystal, op::SymOp; tolerance=SAME_PLACE)
     G = c.lattice' * c.lattice
     norm(op.rotation' * G * op.rotation - G) < 1e-6 * norm(G) || return false
     keeps_atoms(c, op, tolerance)
 end
 
-"Whether an operation brings every site onto an equal one."
+# Whether an operation brings every site onto an equal one.
 function keeps_atoms(c::Crystal, op::SymOp, tolerance)
     all(s -> any(q -> periodic_distance(c.lattice, op(s.position), q.position) < tolerance && unlike(s, q) < 1e-3, c.sites), c.sites)
 end

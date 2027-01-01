@@ -3,7 +3,7 @@
 """
     find_symmetry(crystal; tolerance = 0.01) -> Vector{SymOp}
 
-All symmetry operations of a crystal, found from its cell and its atoms, whatever [`symmetry`](@ref) lists. An operation counts if it brings no corner of the primitive cell and no atom further than `tolerance` (Å) from an equal one. Elements and their shares of a site have to agree.
+Find all symmetry operations of a crystal from its cell and its atoms, whatever [`symmetry`](@ref) lists. An operation counts if it brings no corner of the primitive cell and no atom further than `tolerance` (Å) from an equal one. Elements and their shares of a site have to agree.
 
 `Crystal(crystal; symmetry=find_symmetry(crystal))` is the same crystal with these operations listed. The atoms are not moved to fit them exactly; [`symmetrize`](@ref) does that.
 
@@ -19,7 +19,7 @@ function find_symmetry(c::Crystal; tolerance::Real=0.01)
     end
 end
 
-"The operations within a tolerance, which may not make a group."
+# The operations within a tolerance, which may not make a group.
 function operations(c::Crystal, tolerance::Float64)
     out = SymOp[]
     P, m = reduced_axes(c; tolerance)
@@ -38,7 +38,8 @@ function operations(c::Crystal, tolerance::Float64)
     out
 end
 
-"The sites of a primitive cell with the inverse axes `B`, one from each `m` that translations make equal."
+# The sites of a primitive cell with the inverse axes `B`, one from each `m` that translations make
+# equal.
 function one_cell(c::Crystal, B, m, tolerance)
     m == 1 && return [Site(B * s.position, s.species) for s in c.sites]          # (how far atoms stray does not matter here)
     A = c.lattice * inv(B)
@@ -54,7 +55,8 @@ function one_cell(c::Crystal, B, m, tolerance)
     out
 end
 
-"All matrices of integers that turn or mirror a lattice onto itself. The axes have to be the shortest there are, so that their images are among the nearest points."
+# All matrices of integers that turn or mirror a lattice onto itself. The axes have to be the shortest
+# there are, so that their images are among the nearest points.
 function lattice_rotations(A::SMatrix{3, 3, Float64, 9}, tolerance)
     G = A' * A
     size = (norm(A[:, 1]), norm(A[:, 2]), norm(A[:, 3]))
@@ -79,7 +81,8 @@ function lattice_rotations(A::SMatrix{3, 3, Float64, 9}, tolerance)
     out
 end
 
-"The translations that make a symmetry operation of `W`, in a primitive cell at most one for each pair of like sites."
+# The translations that make a symmetry operation of `W`, in a primitive cell at most one for each
+# pair of like sites.
 function shifts(p::Crystal, W, tolerance)
     out = SVector{3, Float64}[]
     if isempty(p.sites)
@@ -97,7 +100,8 @@ function shifts(p::Crystal, W, tolerance)
     out
 end
 
-"A translation moved so that the atoms fit as well as they can, and whether they do within the tolerance."
+# A translation moved so that the atoms fit as well as they can, and whether they do within the
+# tolerance.
 function fitted(p::Crystal, W, t, tolerance)
     mean = zeros(SVector{3, Float64})
     for s in p.sites
@@ -120,7 +124,7 @@ end
 """
     symmetrize(crystal; tolerance = 0.01)
 
-The crystal with its cell and atoms moved onto the symmetry that [`find_symmetry`](@ref) finds within the tolerance (Å), so that it is exact, and with those operations listed. Every atom goes to the average of the places where the operations put its equals, its displacements likewise (of those that are known), and the cell gets the average of its turned metric tensors, without turning. This is for crystals that are only nearly symmetric, as after relaxing them or reading rounded coordinates.
+Move the cell and the atoms of a crystal onto the symmetry that [`find_symmetry`](@ref) finds within the tolerance (Å), so that it is exact, and list those operations. Every atom goes to the average of the places where the operations put its equals, its displacements likewise (of those that are known), and the cell gets the average of its turned metric tensors, without turning. This is for crystals that are only nearly symmetric, as after relaxing them or reading rounded coordinates.
 """
 function symmetrize(c::Crystal; tolerance::Real=0.01)
     ops = find_symmetry(c; tolerance)
@@ -140,7 +144,7 @@ function symmetrize(c::Crystal; tolerance::Real=0.01)
     Crystal(c; lattice=symmetric_lattice(c.lattice, ops), sites=placed, symmetry=ops)
 end
 
-"The site like `s` that is nearest to a place."
+# The site like `s` that is nearest to a place.
 function nearest(c::Crystal, x, s::Site)
     best = 0
     least = Inf
@@ -153,7 +157,7 @@ function nearest(c::Crystal, x, s::Site)
     best
 end
 
-"The lattice stretched, without turning it, so that the operations keep its lengths and angles."
+# The lattice stretched, without turning it, so that the operations keep its lengths and angles.
 function symmetric_lattice(A::SMatrix{3, 3, Float64, 9}, ops)
     G = sum(op.rotation' * (A' * A) * op.rotation for op in ops) / length(ops)
     square = inv(A)' * G * inv(A)          # of the stretch, which is close to 1
@@ -164,11 +168,11 @@ function symmetric_lattice(A::SMatrix{3, 3, Float64, 9}, ops)
     stretch * A
 end
 
-"""
-Operations whose products are each other exactly, not just within a tolerance.
-
-Each translation was fitted to the atoms by itself. If `e(a, b)` is by how much that of `a * b` differs from the one listed, then adding the average of `e(a, b)` over all `b` to the translation of each `a` makes all these differences zero.
-"""
+# Operations whose products are each other exactly, not just within a tolerance.
+#
+# Each translation was fitted to the atoms by itself. If `e(a, b)` is by how much that of `a * b`
+# differs from the one listed, then adding the average of `e(a, b)` over all `b` to the translation of
+# each `a` makes all these differences zero.
 function agreed(ops::Vector{SymOp})
     alike = Dict{SMatrix{3, 3, Int, 9}, Vector{SVector{3, Float64}}}()
     for op in ops
@@ -192,14 +196,16 @@ function mean_difference(a::SymOp, ops, alike)
     mean
 end
 
-"The operations with the noise of rounded coordinates taken out of their translations. This is for a crystal with a usual origin, where all of them are multiples of 1/24; with another some may be near one by chance, so then all stay as they are."
+# The operations with the noise of rounded coordinates taken out of their translations. This is for a
+# crystal with a usual origin, where all of them are multiples of 1/24; with another some may be near
+# one by chance, so then all stay as they are.
 function tidied(c::Crystal, ops, tolerance)
     neat = [SymOp(op.rotation, inside.(tidy.(op.translation))) for op in ops]
     near = all(k -> all(x -> abs(24x - round(24x)) < 1e-9, neat[k].translation) && periodic_distance(c.lattice, neat[k].translation, ops[k].translation) < tolerance, eachindex(ops))
     near ? neat : ops
 end
 
-"Whether the product of any two operations is one of them."
+# Whether the product of any two operations is one of them.
 function isgroup(c::Crystal, ops, tolerance)
     turns = unique([op.rotation for op in ops])
     n = length(ops) ÷ length(turns)

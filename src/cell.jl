@@ -1,6 +1,7 @@
 # The smallest cell of a crystal, and the one that shows its symmetry. Vectors of integers here count along the axes of a reduced cell.
 
-"All translations that map the crystal onto itself, in fractional coordinates of its cell: as many as the cell holds primitive ones. Found from the atoms, not from the listed symmetry."
+# All translations that map the crystal onto itself, in fractional coordinates of its cell: as many as
+# the cell holds primitive ones. Found from the atoms, not from the listed symmetry.
 function translations(c::AbstractCrystal; tolerance=SAME_PLACE)
     S = sites(c)
     T = [zeros(SVector{3, Rational{Int}})]
@@ -25,7 +26,8 @@ function translations(c::AbstractCrystal; tolerance=SAME_PLACE)
     T
 end
 
-"Three translations that make up all those of the crystal, as short as they can be, in the columns of a right-handed matrix (if the cell is so); and how many primitive cells the given one holds."
+# Three translations that make up all those of the crystal, as short as they can be, in the columns of
+# a right-handed matrix (if the cell is so); and how many primitive cells the given one holds.
 function reduced_axes(c::AbstractCrystal; tolerance=SAME_PLACE)
     A = lattice(c)
     T = translations(c; tolerance)
@@ -51,7 +53,8 @@ function reduced_axes(c::AbstractCrystal; tolerance=SAME_PLACE)
     SMatrix{3, 3, Rational{Int}, 9}(B .// m), m
 end
 
-"The columns of `B` made as short as they get by whole steps of each other: the shortest first, and each by those before it (Semaev 2001)."
+# The columns of `B` made as short as they get by whole steps of each other: the shortest first, and
+# each by those before it (Semaev 2001).
 function reduced(len, B::SMatrix{3, 3, Int, 9})
     while true
         b = [B[:, 1], B[:, 2], B[:, 3]]
@@ -67,7 +70,8 @@ end
 
 det3(M) = dot(M[:, 1], cross(M[:, 2], M[:, 3]))
 
-"The basis of the lattice of the columns of `B` and the vector `t`, by Euclid's algorithm on one coordinate after the other."
+# The basis of the lattice of the columns of `B` and the vector `t`, by Euclid's algorithm on one
+# coordinate after the other.
 function joined(B::SMatrix{3, 3, Int, 9}, t::SVector{3, Int})
     b = [B[:, 1], B[:, 2], B[:, 3], t]
     for k in 1:3, i in k+1:4
@@ -80,7 +84,7 @@ function joined(B::SMatrix{3, 3, Int, 9}, t::SVector{3, Int})
     hcat(b[1], b[2], b[3])
 end
 
-"The shortest of `w` plus whole multiples of `u` and `v`, found in steps."
+# The shortest of `w` plus whole multiples of `u` and `v`, found in steps.
 function shortest(len, w, u, v)
     while true
         best = w
@@ -96,7 +100,7 @@ end
 """
     primitive_axes(crystal)
 
-The axes of the primitive cell in terms of those of the crystal, as the columns of a matrix of fractions: `crystal * primitive_axes(crystal)` is [`primitive`](@ref)`(crystal)`, and a plane with the indices `h` has the indices `primitive_axes(crystal)' * h` there (times a common factor).
+Return the axes of the primitive cell in terms of those of the crystal, as the columns of a matrix of fractions: `crystal * primitive_axes(crystal)` is [`primitive`](@ref)`(crystal)`, and a plane with the indices `h` has the indices `primitive_axes(crystal)' * h` there (times a common factor).
 """
 function primitive_axes(c::AbstractCrystal)
     P, m = reduced_axes(c)
@@ -106,14 +110,15 @@ end
 """
     primitive(crystal)
 
-The same crystal with the smallest cell that repeats, its axes as short as they can be. A crystal whose cell is that small already is returned as it is. The translations are found from the atoms, so this works for structures without listed symmetry too, and undoes a supercell.
+Return the same crystal with the smallest cell that repeats, its axes as short as they can be. A crystal whose cell is that small already is returned as it is. The translations are found from the atoms, so this works for structures without listed symmetry too, and undoes a supercell.
 """
 function primitive(c::Crystal)
     P = primitive_axes(c)
     P == I ? c : c * P
 end
 
-"The order of the turn in a symmetry operation (a mirror counts as 2, as its normal is what matters here), the turn itself, the sum of its powers, and the shortest translation along its axis."
+# The order of the turn in a symmetry operation (a mirror counts as 2, as its normal is what matters
+# here), the turn itself, the sum of its powers, and the shortest translation along its axis.
 function turn(W::SMatrix{3, 3, Int, 9})
     R = det3(W) * W
     t = tr(R)
@@ -136,7 +141,7 @@ parallel(v, w) = iszero(cross(v, w))
 across(t::Turn, v) = iszero(t.S * v)
 
 # The conventional axes for each kind of symmetry, and whether the given ones `old` fit as they are (all but for the size of the cell). `small` are short translations, the shortest first.
-"Cubic and orthorhombic: along three axes at right angles."
+# Cubic and orthorhombic: along three axes at right angles.
 function along_three(axes, old)
     u, v, w = axes[1], axes[2], axes[3]
     fits = true
@@ -146,14 +151,15 @@ function along_three(axes, old)
     end
     hcat(u, v, w), fits
 end
-"Trigonal, hexagonal and tetragonal: c along the axis, a the shortest across it, and b that turned."
+# Trigonal, hexagonal and tetragonal: c along the axis, a the shortest across it, and b that turned.
 function along_main(t::Turn, old, small)
     a = small[findfirst(v -> across(t, v), small)]
     x, y, z = old[:, 1], old[:, 2], old[:, 3]
     fits = parallel(z, t.axis) && across(t, x) && (t.R * x == y || t.R * y == x)
     hcat(a, t.R * a, t.axis), fits
 end
-"Monoclinic: b along the axis, a and c the shortest across it, with an angle that is not acute (`G` has the products of the axes)."
+# Monoclinic: b along the axis, a and c the shortest across it, with an angle that is not acute (`G`
+# has the products of the axes).
 function along_two(t::Turn, old, small, G)
     V = filter(v -> across(t, v), small)
     a = V[1]
@@ -161,7 +167,7 @@ function along_two(t::Turn, old, small, G)
     fits = parallel(old[:, 2], t.axis) && across(t, old[:, 1]) && across(t, old[:, 3])
     hcat(a, t.axis, dot(a, G * c) > 1e-6 ? -c : c), fits
 end
-"Triclinic: the axes as they are, turned round so that all angles are acute or none is."
+# Triclinic: the axes as they are, turned round so that all angles are acute or none is.
 function along_none(G)
     acute = G[1, 2] * G[1, 3] * G[2, 3] > 1e-9
     for s in (SVector(1, 1, 1), SVector(1, -1, -1), SVector(-1, 1, -1), SVector(-1, -1, 1))
@@ -174,7 +180,7 @@ end
 """
     conventional_axes(crystal)
 
-The axes of the conventional cell in terms of those of the crystal, as the columns of a matrix of fractions, see [`conventional`](@ref).
+Return the axes of the conventional cell in terms of those of the crystal, as the columns of a matrix of fractions, see [`conventional`](@ref).
 """
 function conventional_axes(c::AbstractCrystal)
     P, _ = reduced_axes(c)
@@ -230,7 +236,7 @@ end
 """
     conventional(crystal)
 
-The same crystal with the cell whose axes follow its symmetry, as books and most files give it, also where that is two, three or four times the primitive one:
+Return the same crystal with the cell whose axes follow its symmetry, as books and most files give it, also where that is two, three or four times the primitive one:
 
 - cubic and orthorhombic: along the three axes at right angles (orthorhombic: the shortest first)
 - tetragonal, trigonal and hexagonal: c along the main axis; rhombohedral crystals get the hexagonal cell

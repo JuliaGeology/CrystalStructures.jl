@@ -1,10 +1,11 @@
 # Bond valences: whether the atoms of a structure are where their charges want them
 
-"""
-Parameters of the bond valence `exp((R0 - R) / B)` of a cation at the distance `R` (Å) from oxygen: atomic number, charge, `R0` and `B` (Å).
-
-Table 4 of O. C. Gagné & F. C. Hawthorne 2015, Comprehensive derivation of bond-valence parameters for ion pairs involving oxygen, Acta Cryst. B71:562, https://doi.org/10.1107/S2052520615016297 (licence: CC BY 2.0 UK). All 135 ions, unchanged.
-"""
+# Parameters of the bond valence `exp((R0 - R) / B)` of a cation at the distance `R` (Å) from oxygen:
+# atomic number, charge, `R0` and `B` (Å).
+#
+# Table 4 of O. C. Gagné & F. C. Hawthorne 2015, Comprehensive derivation of bond-valence parameters
+# for ion pairs involving oxygen, Acta Cryst. B71:562, https://doi.org/10.1107/S2052520615016297
+# (licence: CC BY 2.0 UK). All 135 ions, unchanged.
 const BOND_VALENCE = (
     (1, 1, 0.918, 0.427), (3, 1, 1.062, 0.642), (4, 2, 1.429, 0.297), (5, 3, 1.372, 0.357), (6, 4, 1.398, 0.399), (7, 5, 1.492, 0.482),
     (11, 1, 1.695, 0.42), (12, 2, 1.608, 0.443), (13, 3, 1.634, 0.39), (14, 4, 1.624, 0.389), (15, 3, 1.655, 0.399), (15, 5, 1.624, 0.399),
@@ -34,7 +35,7 @@ const BOND_VALENCE = (
 """
     bond_valence(element, charge, R)
 
-Valence of the bond of a cation, such as `("Fe", 3)`, to oxygen at the distance `R` (Å), in units of an electron pair shared out over the bonds of the ion; `NaN` if there are no parameters for it.
+Return the valence of the bond of a cation, such as `("Fe", 3)`, to oxygen at the distance `R` (Å), in units of an electron pair shared out over the bonds of the ion; `NaN` if there are no parameters for it.
 """
 function bond_valence(number::Integer, charge::Integer, R::Real)
     for (n, q, a, b) in BOND_VALENCE
@@ -58,7 +59,7 @@ end
 """
     valences(crystal) -> Vector{Valence}
 
-The bond-valence sums of the cations. In a sound structure each is near the charge of the ion, mostly within 0.2; sums that are all too high or all too low mean that the cell has the wrong size.
+Return the bond-valence sums of the cations. In a sound structure each is near the charge of the ion, mostly within 0.2; sums that are all too high or all too low mean that the cell has the wrong size.
 
 Of the charges an element can have, that nearest to its sum is taken, so Fe²⁺ and Fe³⁺ are told apart. Sites that are partly empty count as if the atom were there. Left out are cations joined to other anions than oxygen, and elements without parameters. Hydrogen is listed, but X-rays see it too near to its oxygen, which makes its sum too high.
 """
@@ -91,7 +92,8 @@ function valences(c::AbstractCrystal)
     out
 end
 
-"The sum of bond valences of an element with oxygen `around` it, and its charge, for the charge that fits best; `Inf` without parameters."
+# The sum of bond valences of an element with oxygen `around` it, and its charge, for the charge that
+# fits best; `Inf` without parameters.
 function nearest_charge(number, around)
     sum, charge = Inf, 0.0
     for (n, q, a, b) in BOND_VALENCE
@@ -108,7 +110,7 @@ end
 """
     valence_misfit(crystal)
 
-How far the [`valences`](@ref) of the cations are from their charges: the root of the mean square, without hydrogen; `NaN` if there are none to compare. Good structures of minerals have about 0.1. More than 0.2 is a reason to look at the structure again, unless it has sites that are partly filled: there the atoms around a site are never all present at once, and the sums say little.
+Return how far the [`valences`](@ref) of the cations are from their charges: the root of the mean square, without hydrogen; `NaN` if there are none to compare. Good structures of minerals have about 0.1. More than 0.2 is a reason to look at the structure again, unless it has sites that are partly filled: there the atoms around a site are never all present at once, and the sums say little.
 """
 function valence_misfit(c::AbstractCrystal)
     S = sites(c)

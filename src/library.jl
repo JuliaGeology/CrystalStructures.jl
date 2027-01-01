@@ -24,7 +24,7 @@ const WITHOUT_HYDROGEN = Symbol.(split("""
 """
     minerals(; hydrogen = false) -> Vector{Symbol}
 
-The names of the 256 common minerals that come with the package, for [`Crystal(name)`](@ref Crystal(::Symbol)). Each was measured near room temperature and pressure (ice: at 100 K) on a sample close to the ideal composition.
+Return the names of the 256 common minerals that come with the package, for [`Crystal(name)`](@ref Crystal(::Symbol)). Each was measured near room temperature and pressure (ice: at 100 K) on a sample close to the ideal composition.
 
 The papers of 33 hydrous minerals, kaolinite among them, do not say where the hydrogen is (or most of it, for palygorskite), so it is missing from the composition and the density of these (up to 7 % for natron, mostly under 3 %). `hydrogen = true` leaves them out.
 
@@ -35,7 +35,7 @@ minerals(; hydrogen::Bool=false) = hydrogen ? setdiff(MINERALS, WITHOUT_HYDROGEN
 """
     Crystal(name::Symbol)
 
-A common mineral that comes with the package, such as `Crystal(:quartz)`. See [`minerals`](@ref) for the names.
+Load a common mineral that comes with the package, such as `Crystal(:quartz)`. See [`minerals`](@ref) for the names.
 """
 function Crystal(name::Symbol)
     insorted(name, MINERALS) || throw(ArgumentError(string("no structure of ", name, "; `minerals()` lists those there are")))

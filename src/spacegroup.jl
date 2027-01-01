@@ -1,7 +1,8 @@
 # The table of space groups: their operations from Hall symbols, their names, and which one a crystal has
 
 include_dependency(joinpath(dirname(@__DIR__), "data", "spacegroups.tsv"))
-"The table in `data/spacegroups.tsv`, one line for each setting: number, choice, Hermann–Mauguin symbol and Hall symbol."
+# The table in `data/spacegroups.tsv`, one line for each setting: number, choice, Hermann–Mauguin
+# symbol and Hall symbol.
 const SPACE_GROUPS = read(joinpath(dirname(@__DIR__), "data", "spacegroups.tsv"), String)
 
 """
@@ -23,7 +24,7 @@ struct SpaceGroup
 end
 Base.show(io::IO, g::SpaceGroup) = print(io, "SpaceGroup(", g.number, ", ", g.name, isempty(g.choice) ? "" : string(" :", g.choice), ")")
 
-"The 530 settings of the space groups."
+# The 530 settings of the space groups.
 function settings()
     out = SpaceGroup[]
     for line in split_lines(SPACE_GROUPS)
@@ -50,7 +51,8 @@ function SpaceGroup(number::Integer)
     usual(settings(), number)
 end
 
-"The usual setting of a group: the first in the table, or that with the origin at a centre of symmetry."
+# The usual setting of a group: the first in the table, or that with the origin at a centre of
+# symmetry.
 function usual(table, number)
     first = table[findfirst(g -> g.number == number, table)]
     first.choice == "1" || return first
@@ -60,7 +62,8 @@ end
 
 SpaceGroup(name::AbstractString) = named_group(String(name), nothing)
 
-"The group with a name. Of a rhombohedral one that does not tell its axes, these are `hexagonal` or not; `nothing` if that is not known either."
+# The group with a name. Of a rhombohedral one that does not tell its axes, these are `hexagonal` or
+# not; `nothing` if that is not known either.
 function named_group(name::String, hexagonal::Union{Bool, Nothing})
     symbol, choice = split_name(name)
     table = settings()
@@ -88,7 +91,7 @@ function named_group(name::String, hexagonal::Union{Bool, Nothing})
     throw(ArgumentError(string("the name ", name, " does not say which of these is meant: ", join([string(g.name, " :", g.choice) for g in found], ", "))))
 end
 
-"A name without blanks, underscores and capitals."
+# A name without blanks, underscores and capitals.
 function plain(name::String)
     out = UInt8[]
     for b in codeunits(name)
@@ -97,7 +100,8 @@ function plain(name::String)
     String(out)
 end
 
-"The symbol in a name, and the choice after it: `F d -3 m :2`, or with the letters of other databases `F d -3 m Z` and `R 3 c H`."
+# The symbol in a name, and the choice after it: `F d -3 m :2`, or with the letters of other databases
+# `F d -3 m Z` and `R 3 c H`.
 function split_name(name::String)
     k = findfirst(':', name)
     k === nothing || return plain(name[1:prevind(name, k)]), String(strip(name[nextind(name, k):end]))
@@ -111,7 +115,8 @@ function split_name(name::String)
     plain(name), ""
 end
 
-"The ways a symbol may stand in the table: as it is, with the ones of a monoclinic group, and with the sign of a cubic one that old papers leave out."
+# The ways a symbol may stand in the table: as it is, with the ones of a monoclinic group, and with
+# the sign of a cubic one that old papers leave out.
 function variants(symbol::String)
     out = [symbol]
     length(symbol) < 2 && return out
@@ -121,7 +126,9 @@ function variants(symbol::String)
     out
 end
 
-"The choice of axes that the old symbols of the groups 67 and 68 tell and the new ones, with an `e`, do not; the usual one for all others (International Tables A, table 4.3.2.1 of the editions before 2002)."
+# The choice of axes that the old symbols of the groups 67 and 68 tell and the new ones, with an `e`,
+# do not; the usual one for all others (International Tables A, table 4.3.2.1 of the editions before
+# 2002).
 function glide_axes(symbol::String)
     symbol in ("cmmb", "cccb") && return "ba-c"
     symbol in ("abmm", "abaa") && return "cab"
@@ -131,7 +138,8 @@ function glide_axes(symbol::String)
     ""
 end
 
-"Whether two symbols are the same. With `glides`, an `e` in that of the table may be an `a`, `b` or `c` in the other, as it was before 1992: C m c a is now C m c e."
+# Whether two symbols are the same. With `glides`, an `e` in that of the table may be an `a`, `b` or
+# `c` in the other, as it was before 1992: C m c a is now C m c e.
 function same_symbol(inside::String, given::String, glides::Bool)
     glides || return inside == given
     length(inside) == length(given) || return false
@@ -141,7 +149,8 @@ function same_symbol(inside::String, given::String, glides::Bool)
     true
 end
 
-"P 1 and P -1 described in a cell that is centred, as is usual for feldspars. They are not in the table."
+# P 1 and P -1 described in a cell that is centred, as is usual for feldspars. They are not in the
+# table.
 function centred_triclinic(symbol::String)
     length(symbol) >= 2 && symbol[1] in ('a', 'b', 'c', 'i', 'f') || return nothing
     letter = uppercase(symbol[1])
@@ -153,7 +162,7 @@ end
 """
     symmetry(group::SpaceGroup)
 
-All operations of a space group.
+Return all operations of a space group.
 """
 symmetry(g::SpaceGroup) = hall_operations(g.hall)
 
@@ -174,7 +183,8 @@ const TURN_Z = (;
 )
 const CYCLE = SMatrix{3, 3, Int, 9}(0, 1, 0, 0, 0, 1, 1, 0, 0)          # x to y to z, the threefold about a + b + c
 
-"The operation of a turn by 1/`n` about an axis, one of `x y z ' \" *`; the last two diagonals are those across the `main` axis."
+# The operation of a turn by 1/`n` about an axis, one of `x y z ' " *`; the last two diagonals are
+# those across the `main` axis.
 function turn_about(n::Int, axis::Char, main::Char)
     axis == '*' && return CYCLE
     W = axis == '\'' ? TURN_Z.minus : axis == '"' ? TURN_Z.plus : n == 2 ? TURN_Z.two : n == 3 ? TURN_Z.three : n == 4 ? TURN_Z.four : n == 6 ? TURN_Z.six : one(TURN_Z.two)
@@ -184,7 +194,7 @@ function turn_about(n::Int, axis::Char, main::Char)
     W
 end
 
-"The translations that centre a lattice, in 1/24."
+# The translations that centre a lattice, in 1/24.
 function centring(letter::Char)
     letter == 'A' && return [SVector(0, 12, 12)]
     letter == 'B' && return [SVector(12, 0, 12)]
@@ -195,7 +205,7 @@ function centring(letter::Char)
     letter == 'P' ? SVector{3, Int}[] : throw(ArgumentError(string("unknown lattice ", letter)))
 end
 
-"The translation that a letter of a Hall symbol stands for, in 1/24."
+# The translation that a letter of a Hall symbol stands for, in 1/24.
 function letter_shift(c::Char)
     c == 'a' && return SVector(12, 0, 0)
     c == 'b' && return SVector(0, 12, 0)
@@ -207,9 +217,9 @@ function letter_shift(c::Char)
     c == 'd' ? SVector(6, 6, 6) : throw(ArgumentError(string("unknown letter ", c, " in a Hall symbol")))
 end
 
-"""
-The operations of a Hall symbol such as `-P 2ybc`: the lattice, with a minus sign if there is a centre at the origin, and up to four turns that make all others (S. R. Hall 1981, Acta Cryst. A37:517; International Tables B, section 1.4).
-"""
+# The operations of a Hall symbol such as `-P 2ybc`: the lattice, with a minus sign if there is a
+# centre at the origin, and up to four turns that make all others (S. R. Hall 1981, Acta Cryst.
+# A37:517; International Tables B, section 1.4).
 function hall_operations(hall::String)
     unit = one(SMatrix{3, 3, Int, 9})
     rest, moved = split_origin(hall)
@@ -242,7 +252,7 @@ function hall_operations(hall::String)
     [SymOp(op.W, SVector{3, Float64}(mod.(op.t + moved - op.W * moved, 24)) / 24) for op in ops]
 end
 
-"A Hall symbol without the shift of the origin at its end, as in `P 61 2 (0 0 5)`, and that in 1/24."
+# A Hall symbol without the shift of the origin at its end, as in `P 61 2 (0 0 5)`, and that in 1/24.
 function split_origin(hall::String)
     k = findfirst('(', hall)
     k === nothing && return hall, zeros(SVector{3, Int})
@@ -257,7 +267,7 @@ function split_origin(hall::String)
     hall[1:k-1], SVector(shift)
 end
 
-"One turn of a Hall symbol, the `place`-th; what is not written follows from the turn `before` it."
+# One turn of a Hall symbol, the `place`-th; what is not written follows from the turn `before` it.
 function hall_turn(word::String, place::Int, before::Int, main::Char)
     letters = collect(word)
     improper = letters[1] == '-'
@@ -287,7 +297,7 @@ function hall_turn(word::String, place::Int, before::Int, main::Char)
     WholeOp(improper ? -W : W, mod.(t, 24)), n, main
 end
 
-"The axes of a primitive cell of a centred one, as columns."
+# The axes of a primitive cell of a centred one, as columns.
 function primitive_of(letter::Char)
     letter == 'A' && return SMatrix{3, 3, Float64, 9}(1, 0, 0, 0, 0.5, 0.5, 0, -0.5, 0.5)
     letter == 'B' && return SMatrix{3, 3, Float64, 9}(0.5, 0, 0.5, 0, 1, 0, -0.5, 0, 0.5)
@@ -314,7 +324,8 @@ end
 
 SpaceGroup(t::Tiling) = SpaceGroup(Crystal(t))
 
-"The setting that has the operations of a crystal as they are, but for the origin; one with the same origin if there is, or else the usual one."
+# The setting that has the operations of a crystal as they are, but for the origin; one with the same
+# origin if there is, or else the usual one.
 function matching(table, c::Crystal)
     turns = Set([op.rotation for op in c.symmetry])
     centred = Set([round.(Int, 24op.translation) for op in c.symmetry if op.rotation == I])
@@ -334,7 +345,8 @@ function matching(table, c::Crystal)
     best in found ? best : found[1]
 end
 
-"Where the origin of the operations `ops` of a group lies in a crystal that has the same turns, in fractional coordinates; `nothing` if the translations do not fit wherever it is."
+# Where the origin of the operations `ops` of a group lies in a crystal that has the same turns, in
+# fractional coordinates; `nothing` if the translations do not fit wherever it is.
 function origin(c::Crystal, ops, g::SpaceGroup)
     # x -> W x + t about an origin at s is x -> W x + t + s - W s: solve (1 - W) s = difference, up to whole cells, along primitive axes
     letter = g.hall[1] == '-' ? g.hall[2] : g.hall[1]
@@ -365,7 +377,9 @@ function origin(c::Crystal, ops, g::SpaceGroup)
     s
 end
 
-"A solution of a set of equations with whole coefficients that have to hold only up to whole numbers, or `nothing`: the coefficients are made diagonal by whole steps from the left and the right (Smith's normal form)."
+# A solution of a set of equations with whole coefficients that have to hold only up to whole numbers,
+# or `nothing`: the coefficients are made diagonal by whole steps from the left and the right (Smith's
+# normal form).
 function solve_whole(rows::Vector{SVector{3, Int}}, right::Vector{Float64})
     M = [r[k] for r in rows, k in 1:3]
     d = copy(right)
@@ -415,7 +429,7 @@ function solve_whole(rows::Vector{SVector{3, Int}}, right::Vector{Float64})
     SVector{3, Float64}(V * s)
 end
 
-"Where the smallest number other than zero is among the rows and columns from the `k`-th on."
+# Where the smallest number other than zero is among the rows and columns from the `k`-th on.
 function smallest(M, k)
     best = nothing
     for j in k:3, i in k:size(M, 1)
@@ -425,7 +439,8 @@ function smallest(M, k)
     best
 end
 
-"The operations of the space group that a CIF names but does not list: by its Hall symbol, its Hermann–Mauguin symbol or its number."
+# The operations of the space group that a CIF names but does not list: by its Hall symbol, its
+# Hermann–Mauguin symbol or its number.
 function named_symmetry(b::CIFBlock, A)
     hall = firstof(b, ("_space_group_name_hall", "_symmetry_space_group_name_hall"))
     # Hall symbols with another choice of axes, such as `-P 1 (1/2*x+1/2*y,1/2*x-1/2*y,-z)`, are not read: the other name has to do
@@ -439,7 +454,7 @@ function named_symmetry(b::CIFBlock, A)
     throw(ArgumentError("the file has neither symmetry operations nor the name of a space group"))
 end
 
-"The operations of the group with a number, if there is only one way to set it up."
+# The operations of the group with a number, if there is only one way to set it up.
 function only_setting(number::Int)
     found = filter(g -> g.number == number, settings())
     length(found) == 1 || throw(ArgumentError(string("the file gives only the number of its space group, ", number, ", which has several settings")))

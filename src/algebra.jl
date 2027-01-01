@@ -1,12 +1,13 @@
 # Arithmetic of crystals. With the axes as the columns of A, a new choice of cell is A*M (integers, from the right) and anything done in space is F*A (from the left).
 
-"The adjugate of a matrix of integers: `adjugate(M) * M == det(M) * I`, exactly."
+# The adjugate of a matrix of integers: `adjugate(M) * M == det(M) * I`, exactly.
 function adjugate(M::SMatrix{3, 3, Int, 9})
     a, b, c = M[:, 1], M[:, 2], M[:, 3]
     hcat(cross(b, c), cross(c, a), cross(a, b))'
 end
 
-"The translations of the old lattice that lie in the new cell with the axes `M`: as many as its determinant says."
+# The translations of the old lattice that lie in the new cell with the axes `M`: as many as its
+# determinant says.
 function cells_within(M::SMatrix{3, 3, Int, 9})
     N = adjugate(M)
     d = dot(M[:, 1], cross(M[:, 2], M[:, 3]))
@@ -21,7 +22,7 @@ function cells_within(M::SMatrix{3, 3, Int, 9})
     out
 end
 
-"A fractional coordinate brought into the cell; one is zero, even where rounding hides it."
+# A fractional coordinate brought into the cell; one is zero, even where rounding hides it.
 function inside(x)
     y = x - floor(x)
     y > 1 - 1e-12 ? 0.0 : y
@@ -31,7 +32,7 @@ end
     crystal * (na, nb, nc)
     crystal * M
 
-A supercell of `na`, `nb` and `nc` cells along the axes, or a change of basis: the columns of the matrix of integers `M` are the new axes in terms of the old ones (the *P* of the International Tables for Crystallography). The new cell has `abs(det(M))` times the atoms.
+Make a supercell of `na`, `nb` and `nc` cells along the axes, or change the basis: the columns of the matrix of integers `M` are the new axes in terms of the old ones (the *P* of the International Tables for Crystallography). The new cell has `abs(det(M))` times the atoms.
 
 The crystal does not change, but only the symmetry operations that fit the new axes can be listed, those that move atoms by an old cell among them: a cube of 2 × 1 × 1 cells is not listed as cubic, though the atoms are where they were.
 """
@@ -58,7 +59,7 @@ Base.:*(c::Crystal, n::NTuple{3, Integer}) = c * SMatrix{3, 3, Int, 9}(n[1], 0, 
 """
     F * crystal
 
-The crystal after the linear map `F` of space: `rotation(axis, angle) * crystal` turns it, `(I + ε) * crystal` strains it by the tensor `ε`, and a reflection makes the other hand of it. The atoms move with the cell: how they would settle inside a strained one is not worked out.
+Apply the linear map `F` of space to a crystal: `rotation(axis, angle) * crystal` turns it, `(I + ε) * crystal` strains it by the tensor `ε`, and a reflection makes the other hand of it. The atoms move with the cell: how they would settle inside a strained one is not worked out.
 
 A symmetry operation stays where it still moves the crystal without stretching it, so turning keeps all, and a stretch along one axis of a cube those of a square prism.
 """
@@ -72,14 +73,14 @@ end
 """
     crystal + v
 
-The crystal moved by the Cartesian vector `v` (Å), such as `cartesian(crystal, Direction(1, 1, 0)) / 2`. The axes stay, so for an endless crystal this is another choice of origin.
+Move a crystal by the Cartesian vector `v` (Å), such as `cartesian(crystal, Direction(1, 1, 0)) / 2`. The axes stay, so for an endless crystal this is another choice of origin.
 """
 Base.:+(c::Crystal, v::AbstractVector{<:Real}) = shifted(c, inv(c.lattice) * SVector{3, Float64}(v))
 
-"A crystal with a right-handed cell: the axes of a left-handed one turned round."
+# A crystal with a right-handed cell: the axes of a left-handed one turned round.
 right_handed(c::Crystal) = det(c.lattice) > 0 ? c : c * SMatrix{3, 3, Int, 9}(-I)
 
-"A crystal moved by a vector in fractional coordinates."
+# A crystal moved by a vector in fractional coordinates.
 shifted(c::Crystal, v::SVector{3, Float64}) =
     Crystal(c; sites=[carried(s, I, v) for s in c.sites], symmetry=[SymOp(op.rotation, inside.(op.translation + v - op.rotation * v)) for op in c.symmetry])
 
@@ -87,7 +88,7 @@ shifted(c::Crystal, v::SVector{3, Float64}) =
     rotation(axis, angle)
     rotation(crystal, direction or plane, angle)
 
-The matrix that turns space by `angle` degrees about a Cartesian axis, or about a direction or the normal of a plane of a crystal, counterclockwise as seen with the axis pointing at you.
+Return the matrix that turns space by `angle` degrees about a Cartesian axis, or about a direction or the normal of a plane of a crystal, counterclockwise as seen with the axis pointing at you.
 """
 function rotation(axis::AbstractVector{<:Real}, angle::Real)
     x, y, z = normalize(SVector{3, Float64}(axis))
@@ -102,7 +103,7 @@ rotation(c::AbstractCrystal, m::Miller, angle::Real) = rotation(cartesian(c, m),
     inv(a)
     a^n
 
-Symmetry operations one after the other, undone, and repeated: `(a * b)(x)` is `a(b(x))`, and `one(SymOp)` changes nothing. Whole cells in the translation are kept, so the square of a twofold screw is a move by one cell: `SymOp("-x,-y,z+1/2")^2 == SymOp("x,y,z+1")`.
+Combine, invert and repeat symmetry operations: `(a * b)(x)` is `a(b(x))`, and `one(SymOp)` changes nothing. Whole cells in the translation are kept, so the square of a twofold screw is a move by one cell: `SymOp("-x,-y,z+1/2")^2 == SymOp("x,y,z+1")`.
 """
 Base.:*(a::SymOp, b::SymOp) = SymOp(a.rotation * b.rotation, a.rotation * b.translation + a.translation)
 
@@ -114,7 +115,12 @@ function Base.inv(a::SymOp)
     SymOp(W, 0.0 .- W * a.translation)          # not -(W * t), which would make zeros negative
 end
 
-"Whether two operations have the same turn, and nearly the same translation."
+"""
+    a ≈ b
+    isapprox(a::SymOp, b::SymOp; kwargs...)
+
+Test whether two symmetry operations have the same rotation and nearly the same translation. The keywords are those of `isapprox` for the translations.
+"""
 Base.isapprox(a::SymOp, b::SymOp; kw...) = a.rotation == b.rotation && isapprox(a.translation, b.translation; kw...)
 
 Base.one(::Type{SymOp}) = SymOp()

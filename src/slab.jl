@@ -3,7 +3,7 @@
 """
     Slab(crystal, plane, thickness; offset = 0, whole = [])
 
-A layer of a crystal between two planes `(h,k,l)`, from `offset` to `offset + thickness` (Å) along their normal, measured from the origin. It goes on for ever along the planes; what is kept is one cell of it, whose two axes are `lattice(slab)`, as short as they can be.
+A layer of a crystal between two planes `(h,k,l)`, from `offset` to `offset + thickness` (Å) along their normal, measured from the origin. It goes on for ever along the planes; what is kept is one cell of it, see below for its axes.
 
 A slab as thick as a whole number of times `spacing(crystal, plane)` has just the composition and density of the crystal, wherever it starts; what differs with `offset` is which atoms are at its surfaces, see [`terminations`](@ref). With `whole = ["C"]` groups around these elements are not cut, see [`intersect`](@ref).
 
@@ -22,6 +22,20 @@ The axes `u` and `v` of a slab, the columns of `lattice(slab)`, are the two shor
 | Simplest indices, then furthest along a, b and c | Settles any choice that is left |
 
 They span the smallest cell that repeats, never a larger centred one.
+
+# Examples
+
+```jldoctest
+julia> quartz = Crystal(:quartz);
+
+julia> slab = Slab(quartz, Plane(0, 0, 1), 2spacing(quartz, Plane(0, 0, 1)));
+
+julia> natoms(slab) == 2natoms(quartz)
+true
+
+julia> natoms(slab * (3, 2)) == 6natoms(slab)
+true
+```
 """
 struct Slab <: AbstractStructure{2}
     crystal::Crystal
@@ -37,7 +51,7 @@ function Slab(c::Crystal, p::Plane, thickness::Real; offset::Real=0, whole=Strin
     Slab(c, Convex([n, -n], [offset + thickness, -offset]), hcat(u, v), zeros(SVector{3, Float64}), middles_or_none(c, whole))
 end
 
-"The axes of a [`Slab`](@ref) along a plane (Å), and the distance after which the crystal repeats across it."
+# The axes of a `Slab` along a plane (Å), and the distance after which the crystal repeats across it.
 function in_plane(c::AbstractCrystal, p::Plane)
     all(iszero, p.indices) && throw(ArgumentError("there is no plane (0 0 0)"))
     P = primitive_axes(c)
@@ -50,14 +64,15 @@ function in_plane(c::AbstractCrystal, p::Plane)
     a, b, abs(det(A)) / norm(cross(a, b))
 end
 
-"Two vectors of integers that make up all those at right angles to `h`, which has no common factor."
+# Two vectors of integers that make up all those at right angles to `h`, which has no common factor.
 function along_plane(h)
     g, x, y = gcdx(h[1], h[2])
     g == 0 && return SVector(1, 0, 0), SVector(0, 1, 0)
     SVector(h[2] ÷ g, -h[1] ÷ g, 0), SVector(x * h[3], y * h[3], -g)
 end
 
-"Two vectors, counted along the axes `A`, made as short as they get by whole steps of each other (Gauss)."
+# Two vectors, counted along the axes `A`, made as short as they get by whole steps of each other
+# (Gauss).
 function shortened(A, u, v)
     while true
         a, b = A * u, A * v
@@ -71,7 +86,8 @@ function shortened(A, u, v)
     end
 end
 
-"Of all pairs as short as `u` and `v` that make up the same lattice, right-handed with the plane `h`, the one described at [`Slab`](@ref); `P` leads to the axes that the indices refer to."
+# Of all pairs as short as `u` and `v` that make up the same lattice, right-handed with the plane `h`,
+# the one described at `Slab`; `P` leads to the axes that the indices refer to.
 function usual_pair(A, P, h, u, v)
     near = SVector{3, Int}[]
     for j in -1:1, i in -1:1
@@ -89,7 +105,12 @@ function usual_pair(A, P, h, u, v)
 end
 
 normal(s::Slab) = normalize(cross(s.axes[:, 1], s.axes[:, 2]))
-"Area of the cell of a slab (Å²)."
+
+"""
+    area(slab) -> Float64
+
+Return the area of the cell of a [`Slab`](@ref) (Å²).
+"""
 area(s::Slab) = norm(cross(s.axes[:, 1], s.axes[:, 2]))
 thickness(s::Slab) = s.layer.distances[1] + s.layer.distances[2]
 lattice(s::Slab) = s.axes
@@ -100,16 +121,21 @@ temperature(s::Slab) = s.crystal.temperature
 pressure(s::Slab) = s.crystal.pressure
 volume(s::Slab) = area(s) * thickness(s)
 
-"One cell of a slab, as a finite piece."
+"""
+    Piece(slab)
+
+Take one cell of a [`Slab`](@ref) as a finite piece.
+"""
 function Piece(s::Slab)
     B = inv(hcat(s.axes[:, 1], s.axes[:, 2], normal(s)))
     x = B * s.corner
     Piece(s.crystal, s.layer ∩ Convex([B[1, :], -B[1, :], B[2, :], -B[2, :]], [x[1] + 1, -x[1], x[2] + 1, -x[2]]), s.middle)
 end
+
 """
     atoms(slab)
 
-The atoms of one cell of a slab.
+Return the atoms of one cell of a slab.
 """
 atoms(s::Slab) = atoms(Piece(s))
 Base.intersect(s::Slab, r::Region) = Piece(s.crystal, s.layer ∩ r, s.middle)
@@ -122,7 +148,7 @@ Base.:*(F::Map, s::Slab) = Slab(F * s.crystal, F * s.layer, F * s.axes, F * s.co
 """
     Crystal(slab; vacuum = 15)
 
-A crystal of parallel slabs with `vacuum` (Å) between them, which programs that need a cell can work with. The third axis is along the normal. Only the identity is listed as symmetry.
+Make a crystal of parallel slabs with `vacuum` (Å) between them, which programs that need a cell can work with. The third axis is along the normal. Only the identity is listed as symmetry.
 """
 function Crystal(s::Slab; vacuum::Real=15.0)
     n = normal(s)
@@ -140,7 +166,7 @@ end
 """
     terminations(crystal, plane; whole = [])
 
-Where a crystal can be cut along a plane: values of `offset` for a [`Slab`](@ref) (Å), one between any two neighbouring layers of atoms within the distance after which the crystal repeats, and the distance between these layers, widest first. With `whole` the layers are those of the groups that stay together.
+Find where a crystal can be cut along a plane: values of `offset` for a [`Slab`](@ref) (Å), one between any two neighbouring layers of atoms within the distance after which the crystal repeats, and the distance between these layers, widest first. With `whole` the layers are those of the groups that stay together.
 """
 function terminations(c::Crystal, p::Plane; whole=String[])
     n = normalize(c, p)

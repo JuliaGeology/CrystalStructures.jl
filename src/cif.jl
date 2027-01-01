@@ -17,7 +17,7 @@ function Base.getindex(b::CIFBlock, item)
     b.items[item]
 end
 
-"A word of a CIF; one that was quoted is always a value, never a name or a keyword."
+# A word of a CIF; one that was quoted is always a value, never a name or a keyword.
 struct Token
     text::String
     quoted::Bool
@@ -78,9 +78,8 @@ isvalue(t::Token) = t.quoted || !(isname(t) || iskeyword(t, "loop_") || startswo
 
 """
     parse_cif(text) -> Vector{CIFBlock}
-    read_cif(path) -> Vector{CIFBlock}
 
-The data blocks of a CIF. Save frames, which only dictionaries have, are left out.
+Read the data blocks in the text of a CIF. Save frames, which only dictionaries have, are left out.
 """
 function parse_cif(text::String)
     tokens = tokenize(text)
@@ -128,12 +127,19 @@ function parse_cif(text::String)
     end
     blocks
 end
+
+"""
+    read_cif(path) -> Vector{CIFBlock}
+
+Read the data blocks of a CIF. See [`parse_cif`](@ref) for its text.
+"""
 read_cif(path::String) = parse_cif(read(path, String))
 
-"Whether a value is one of the two CIF has for `not known` and `does not apply`."
+# Whether a value is one of the two CIF has for `not known` and `does not apply`.
 isunknown(s) = s == "?" || s == "."
 
-"A number of a CIF, without the uncertainty in parentheses: `5.6401(2)` is 5.6401. `NaN` if it is none."
+# A number of a CIF, without the uncertainty in parentheses: `5.6401(2)` is 5.6401. `NaN` if it is
+# none.
 function maybe_number(s::String)
     k = findfirst('(', s)
     x = tryparse(Float64, k === nothing ? s : s[1:prevind(s, k)])
@@ -144,13 +150,25 @@ function cif_number(s::String)
     isnan(x) ? throw(ArgumentError(string("not a number: ", s))) : x
 end
 
-"The nearest multiple of 1/24 if it is within rounding of a file (0.3333): the translations of all space groups are such multiples."
+# The nearest multiple of 1/24 if it is within rounding of a file (0.3333): the translations of all
+# space groups are such multiples.
 function tidy(x)
     y = round(24x) / 24
     abs(x - y) < 1e-3 ? y : x
 end
 
-"A symmetry operation from its form in a CIF, such as `1/2+x,-y,z` or `x,2x-y,z`."
+"""
+    SymOp(text)
+
+Read a symmetry operation from its form in a CIF, such as `1/2+x,-y,z` or `x,2x-y,z`.
+
+# Examples
+
+```jldoctest
+julia> SymOp("-x,-y,z+1/2")^2 == SymOp("x,y,z+1")
+true
+```
+"""
 function SymOp(s::String)
     W = zeros(MMatrix{3, 3, Int, 9})
     w = zeros(MVector{3, Float64})
@@ -199,7 +217,8 @@ function SymOp(s::String)
     SymOp(SMatrix{3, 3, Int, 9}(W), SVector{3, Float64}(tidy(w[1]), tidy(w[2]), tidy(w[3])))
 end
 
-"The number at the byte `i`, such as `0.5`, `1/2` or `2`, the place after it, and whether it is a whole one: 1 if there is none, `NaN` if it cannot be read."
+# The number at the byte `i`, such as `0.5`, `1/2` or `2`, the place after it, and whether it is a
+# whole one: 1 if there is none, `NaN` if it cannot be read.
 function read_fraction(bytes, i)
     above, j = read_decimal(bytes, i)
     j == i && return 1.0, i, true
@@ -208,7 +227,7 @@ function read_fraction(bytes, i)
     below > 0 ? above / below : NaN, k, false
 end
 
-"The number without a sign at the byte `i`, and the place after it, which is `i` if there is none."
+# The number without a sign at the byte `i`, and the place after it, which is `i` if there is none.
 function read_decimal(bytes, i)
     x = 0.0
     scale = 1.0
@@ -228,11 +247,11 @@ function read_decimal(bytes, i)
     x / scale, i
 end
 
-"""
-The atomic number of the element that a label or a type symbol of a CIF starts with: Si for `Si4+` and `Silo`, O for `OA1`, `Wat` (water) and `OH`.
-
-In a label the second letter counts only in lower case, since `CA1` may be the first of the carbons A.
-"""
+# The atomic number of the element that a label or a type symbol of a CIF starts with: Si for `Si4+`
+# and `Silo`, O for `OA1`, `Wat` (water) and `OH`.
+#
+# In a label the second letter counts only in lower case, since `CA1` may be the first of the carbons
+# A.
 function element_of(label::String)
     startswith(label, "Wat") && return 8
     b = codeunits(label)
@@ -248,10 +267,10 @@ function element_of(label::String)
     z == 0 ? throw(ArgumentError(string("no element in the label ", label))) : z
 end
 
-"Sites closer than this (Å) are one: the coordinates of a file are rounded."
+# Sites closer than this (Å) are one: the coordinates of a file are rounded.
 const SAME_PLACE = 0.05
 
-"The values of the first of these items that the block has, or an empty vector."
+# The values of the first of these items that the block has, or an empty vector.
 function firstof(b::CIFBlock, names)
     for n in names
         haskey(b, n) && return b[n]
@@ -259,7 +278,7 @@ function firstof(b::CIFBlock, names)
     String[]
 end
 
-"The first number that one of these items has, or `NaN` if none has one."
+# The first number that one of these items has, or `NaN` if none has one.
 function condition(b::CIFBlock, names)
     for n in names
         haskey(b, n) && !isempty(b[n]) || continue
@@ -269,7 +288,8 @@ function condition(b::CIFBlock, names)
     NaN
 end
 
-"How far the atom in the row `i` strays, in fractional coordinates of the lattice `A`; zero if the file does not say."
+# How far the atom in the row `i` strays, in fractional coordinates of the lattice `A`; zero if the
+# file does not say.
 function stray(b::CIFBlock, A, i)
     label = b[haskey(b, "_atom_site_label") ? "_atom_site_label" : "_atom_site_type_symbol"][i]
     rows = firstof(b, ("_atom_site_aniso_label",))
@@ -284,7 +304,7 @@ function stray(b::CIFBlock, A, i)
     mean > 0 ? mean * inv(A' * A) : zero(X)
 end
 
-"U (Å²) of the atom in the row `i`, or zero."
+# U (Å²) of the atom in the row `i`, or zero.
 function mean_square(b::CIFBlock, i)
     for (item, unit) in (("_atom_site_u_iso_or_equiv", 1.0), ("_atom_site_b_iso_or_equiv", 1 / 8π^2))
         haskey(b, item) || continue
@@ -294,7 +314,7 @@ function mean_square(b::CIFBlock, i)
     0.0
 end
 
-"The tensor in the row `k` of those of a file, whose axes are the reciprocal ones made one long."
+# The tensor in the row `k` of those of a file, whose axes are the reciprocal ones made one long.
 function tensor(b::CIFBlock, A, k)
     R = inv(A)
     n = SVector(norm(R[1, :]), norm(R[2, :]), norm(R[3, :]))
@@ -308,7 +328,8 @@ function tensor(b::CIFBlock, A, k)
     zeros(SMatrix{3, 3, Float64, 9})
 end
 
-"A site with one more species, whose atoms stray by `V`: the mean over all atoms there for which it is known."
+# A site with one more species, whose atoms stray by `V`: the mean over all atoms there for which it
+# is known.
 function with(site::Site, s::Species, V)
     X = site.displacement
     if iszero(X)
@@ -320,13 +341,13 @@ function with(site::Site, s::Species, V)
     Site(site.position, push!(site.species, s), X)
 end
 
-"Whether a symmetric matrix gives every direction more than nothing."
+# Whether a symmetric matrix gives every direction more than nothing.
 ispositive(X) = X[1, 1] > 0 && X[1, 1] * X[2, 2] > X[1, 2]^2 && det(X) > 0
 
 """
     Crystal(block::CIFBlock)
 
-The structure in a data block of a CIF: all sites of its cell, made from those listed by the symmetry operations of the file. Atoms listed at one place become one site with several species.
+Make the crystal in a data block of a CIF: all sites of its cell, made from those listed by the symmetry operations of the file. Atoms listed at one place become one site with several species.
 
 How far the atoms stray from their places is read as well (U or B, along each direction or the mean of all), and made to fit the symmetry of each site. A published tensor that would be negative along some direction, which cannot be, is replaced by the mean that the file lists for the atom, or by its own.
 
@@ -367,7 +388,8 @@ function Crystal(b::CIFBlock)
     )
 end
 
-"Add what the operations make of one listed site, each place once; an atom on a place that is there already shares it."
+# Add what the operations make of one listed site, each place once; an atom on a place that is there
+# already shares it.
 function add_images!(sites::Vector{Site}, A, symmetry, site::Site)
     images = SVector{3, Float64}[]
     strays = SMatrix{3, 3, Float64, 9}[]
@@ -390,7 +412,7 @@ function add_images!(sites::Vector{Site}, A, symmetry, site::Site)
     end
 end
 
-"The number of the first of these places that is the same as `x`, or 0."
+# The number of the first of these places that is the same as `x`, or 0.
 function place_of(A, x, places)
     for (k, y) in enumerate(places)
         periodic_distance(A, x, place(y)) < SAME_PLACE && return k
@@ -400,7 +422,7 @@ end
 place(x::SVector{3, Float64}) = x
 place(s::Site) = s.position
 
-"The paper of a data block as text: authors (year) title. Journal volume, pages."
+# The paper of a data block as text: authors (year) title. Journal volume, pages.
 function citation(b::CIFBlock)
     function one(item)
         v = firstof(b, (item,))
@@ -423,10 +445,10 @@ function citation(b::CIFBlock)
     out
 end
 
-"A text of a CIF between semicolons at the start of a line."
+# A text of a CIF between semicolons at the start of a line.
 print_text(io, item, text) = print(io, item, "\n;\n", replace(text, "\n;" => "\n ;"), "\n;\n")
 
-"A symmetry operation as a CIF has it, such as `-x,y+1/2,z`."
+# A symmetry operation as a CIF has it, such as `-x,y+1/2,z`.
 function triplet(op::SymOp)
     out = ""
     for i in 1:3
@@ -444,7 +466,7 @@ function triplet(op::SymOp)
     out
 end
 
-"A number that is not negative, in 24ths if it is some of them, or else with nine decimals."
+# A number that is not negative, in 24ths if it is some of them, or else with nine decimals.
 function fraction(t)
     n = round(Int, 24t)
     if abs(24t - n) < 1e-6
@@ -460,7 +482,7 @@ Base.show(io::IO, op::SymOp) = print(io, "SymOp(\"", triplet(op), "\")")
 """
     orbits(crystal) -> Vector{Vector{Int}}
 
-The sites sorted into sets that symmetry makes equal: `sites(crystal)[orbit[1]]` is one site of each set, and `length(orbit)` how many of them a cell has (the multiplicity in papers).
+Sort the sites into sets that symmetry makes equal: `sites(crystal)[orbit[1]]` is one site of each set, and `length(orbit)` how many of them a cell has (the multiplicity in papers).
 """
 function orbits(c::AbstractCrystal)
     S = sites(c)
@@ -472,10 +494,11 @@ function orbits(c::AbstractCrystal)
     out
 end
 
-"Whether an operation brings one site onto another."
+# Whether an operation brings one site onto another.
 reaches(c::AbstractCrystal, a::Site, b::Site) = any(op -> periodic_distance(lattice(c), op(a.position), b.position) < SAME_PLACE, symmetry(c))
 
-"The name of the space group, if the operations are those of one of its settings; only its number if the origin is another one than the name implies."
+# The name of the space group, if the operations are those of one of its settings; only its number if
+# the origin is another one than the name implies.
 function print_group(io::IO, c::Crystal)
     g = matching(settings(), c)
     if g === nothing
@@ -526,7 +549,8 @@ function write_crystal(io::IO, crystal::Crystal, ::CIF)
     known && print_tensors(io, c, first)
 end
 
-"The tensors of the sites that do not stray by the same in all directions, along the reciprocal axes made one long as CIF has them."
+# The tensors of the sites that do not stray by the same in all directions, along the reciprocal axes
+# made one long as CIF has them.
 function print_tensors(io::IO, c::Crystal, first::Vector{Site})
     R = inv(c.lattice)
     G = R * R'

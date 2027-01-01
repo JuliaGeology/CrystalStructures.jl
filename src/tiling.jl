@@ -3,7 +3,7 @@
 """
     crystal * M
 
-With a matrix `M` of rational numbers the new axes may be any translations of the crystal, those that centre its cell too: `c * [0 1//2 1//2; 1//2 0 1//2; 1//2 1//2 0]` is the primitive cell of a face-centred one. The new cell may be smaller than the old one. A column that is no translation of the crystal is an error.
+Change the basis of a crystal by a matrix `M` of rational numbers: the new axes may be any translations of the crystal, those that centre its cell too: `c * [0 1//2 1//2; 1//2 0 1//2; 1//2 1//2 0]` is the primitive cell of a face-centred one. The new cell may be smaller than the old one. A column that is no translation of the crystal is an error.
 """
 function Base.:*(c::Crystal, M::SMatrix{3, 3, Rational{Int}, 9})
     d = det(M)
@@ -92,7 +92,8 @@ function Tiling(parts, pattern::AbstractArray{<:Integer, 3}; stretch::Real=0)
     Tiling(P, N, levels)
 end
 
-"A part with its axes a and b laid on those of the first one, strained if that is allowed; what is across the layers stays."
+# A part with its axes a and b laid on those of the first one, strained if that is allowed; what is
+# across the layers stays.
 function fitted(p::Crystal, first::Crystal, stretch::Float64)
     a, b = first.lattice[:, 1], first.lattice[:, 2]
     u, v = p.lattice[:, 1], p.lattice[:, 2]
@@ -116,7 +117,7 @@ function natoms(t::Tiling)
     n
 end
 symmetry(::Tiling) = [SymOp()]
-"The parts that a tiling has, each once."
+# The parts that a tiling has, each once.
 used(t::Tiling) = [t.parts[k] for k in eachindex(t.parts) if k in t.pattern]
 reference(t::Tiling) = join(unique!([cite(p) for p in used(t) if !isempty(cite(p))]), " / ")
 function doi(t::Tiling)
@@ -129,10 +130,11 @@ pressure(t::Tiling) = common([p.pressure for p in used(t)])
 struct TiledAtoms
     tiling::Tiling
 end
+
 """
     atoms(tiling)
 
-The atoms of one cell of the whole pattern, not brought back into its box: each stays with the cell it came in. `piece` is the number of that cell in the pattern, `pattern[piece]` its part.
+Return the atoms of one cell of the whole pattern, not brought back into its box: each stays with the cell it came in. `piece` is the number of that cell in the pattern, `pattern[piece]` its part.
 """
 atoms(t::Tiling) = TiledAtoms(t)
 Base.eltype(::Type{TiledAtoms}) = Atom
@@ -193,7 +195,7 @@ title(t::Tiling) = join(unique!([p.name for p in used(t)]), " + ")
 """
     clashes(tiling; closeness = 1) -> Vector{Clash}
 
-The pairs of atoms from different cells of the pattern that are nearer than the same two elements are inside the parts, the worst first; neighbouring blocks of the repeated pattern are looked at too. Empty if the cells fit well. Partly filled sites that hold no more than one atom together do not clash.
+Find the pairs of atoms from different cells of the pattern that are nearer than the same two elements are inside the parts, the worst first; neighbouring blocks of the repeated pattern are looked at too. Empty if the cells fit well. Partly filled sites that hold no more than one atom together do not clash.
 """
 function clashes(t::Tiling; closeness::Real=1)
     S = sites(t)
