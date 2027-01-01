@@ -5,7 +5,7 @@
 
 All symmetry operations of a crystal, found from its cell and its atoms, whatever [`symmetry`](@ref) lists. An operation counts if it brings no corner of the primitive cell and no atom further than `tolerance` (Å) from an equal one. Elements and their shares of a site have to agree.
 
-`Crystal(crystal; symmetry=find_symmetry(crystal))` is the same crystal with these operations listed. The atoms are not moved to fit them exactly.
+`Crystal(crystal; symmetry=find_symmetry(crystal))` is the same crystal with these operations listed. The atoms are not moved to fit them exactly; [`symmetrize`](@ref) does that.
 
 Only operations that fit the axes of the cell can be listed: a cube of 2 × 1 × 1 cells has fewer than [`primitive`](@ref) or [`conventional`](@ref) ones. If the operations found within the tolerance do not make a group, as can happen to a crystal that is almost symmetric, a smaller tolerance is used until they do.
 """
@@ -14,7 +14,7 @@ function find_symmetry(c::Crystal; tolerance::Real=0.01)
     t = Float64(tolerance)
     while true
         ops = operations(c, t)
-        isgroup(c, ops, t) && return tidied(c, ops, t)
+        isgroup(c, ops, t) && return tidied(c, agreed(ops), t)
         t *= 0.7
     end
 end
@@ -40,7 +40,7 @@ end
 
 "The sites of a primitive cell with the inverse axes `B`, one from each `m` that translations make equal."
 function one_cell(c::Crystal, B, m, tolerance)
-    m == 1 && return [Site(B * s.position, s.species) for s in c.sites]
+    m == 1 && return [Site(B * s.position, s.species) for s in c.sites]          # (how far atoms stray does not matter here)
     A = c.lattice * inv(B)
     out = Site[]
     for s in c.sites
@@ -115,6 +115,81 @@ function fitted(p::Crystal, W, t, tolerance)
     end
     t += mean
     t, keeps_atoms(p, SymOp(W, t), tolerance)
+end
+
+"""
+    symmetrize(crystal; tolerance = 0.01)
+
+The crystal with its cell and atoms moved onto the symmetry that [`find_symmetry`](@ref) finds within the tolerance (Å), so that it is exact, and with those operations listed. Every atom goes to the average of the places where the operations put its equals, its displacements likewise (of those that are known), and the cell gets the average of its turned metric tensors, without turning. This is for crystals that are only nearly symmetric, as after relaxing them or reading rounded coordinates.
+"""
+function symmetrize(c::Crystal; tolerance::Real=0.01)
+    ops = find_symmetry(c; tolerance)
+    n = length(ops)
+    moved = [zeros(SVector{3, Float64}) for _ in c.sites]
+    strays = [zeros(SMatrix{3, 3, Float64, 9}) for _ in c.sites]
+    known = zeros(Int, length(c.sites))          # how many of the displacements added up are known
+    for op in ops, s in c.sites
+        x = op(s.position)
+        i = nearest(c, x, s)
+        δ = x - c.sites[i].position
+        moved[i] += (δ - round.(δ)) / n
+        strays[i] += op.rotation * s.displacement * op.rotation'
+        known[i] += !iszero(s.displacement)
+    end
+    placed = [Site(s.position + δ, copy(s.species), X / max(m, 1)) for (s, δ, X, m) in zip(c.sites, moved, strays, known)]
+    Crystal(c; lattice=symmetric_lattice(c.lattice, ops), sites=placed, symmetry=ops)
+end
+
+"The site like `s` that is nearest to a place."
+function nearest(c::Crystal, x, s::Site)
+    best = 0
+    least = Inf
+    for (i, q) in enumerate(c.sites)
+        d = periodic_distance(c.lattice, x, q.position)
+        d < least && unlike(s, q) < 1e-3 || continue
+        best = i
+        least = d
+    end
+    best
+end
+
+"The lattice stretched, without turning it, so that the operations keep its lengths and angles."
+function symmetric_lattice(A::SMatrix{3, 3, Float64, 9}, ops)
+    G = sum(op.rotation' * (A' * A) * op.rotation for op in ops) / length(ops)
+    square = inv(A)' * G * inv(A)          # of the stretch, which is close to 1
+    stretch = SMatrix{3, 3, Float64, 9}(I)
+    for _ in 1:6          # Newton's steps to the square root double the digits each time
+        stretch = (stretch + inv(stretch) * square) / 2
+    end
+    stretch * A
+end
+
+"""
+Operations whose products are each other exactly, not just within a tolerance.
+
+Each translation was fitted to the atoms by itself. If `e(a, b)` is by how much that of `a * b` differs from the one listed, then adding the average of `e(a, b)` over all `b` to the translation of each `a` makes all these differences zero.
+"""
+function agreed(ops::Vector{SymOp})
+    alike = Dict{SMatrix{3, 3, Int, 9}, Vector{SVector{3, Float64}}}()
+    for op in ops
+        push!(get!(() -> SVector{3, Float64}[], alike, op.rotation), op.translation)
+    end
+    [SymOp(a.rotation, inside.(a.translation + mean_difference(a, ops, alike))) for a in ops]
+end
+
+function mean_difference(a::SymOp, ops, alike)
+    mean = zeros(SVector{3, Float64})
+    for b in ops
+        ab = a * b
+        least = SVector(Inf, Inf, Inf)
+        for t in alike[ab.rotation]
+            δ = t - ab.translation
+            δ -= round.(δ)
+            norm(δ) < norm(least) && (least = δ)
+        end
+        mean += least / length(ops)
+    end
+    mean
 end
 
 "The operations with the noise of rounded coordinates taken out of their translations. This is for a crystal with a usual origin, where all of them are multiples of 1/24; with another some may be near one by chance, so then all stay as they are."

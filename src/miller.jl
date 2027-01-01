@@ -83,6 +83,25 @@ function upright(h::SVector{3, Int})
     h
 end
 
+"""
+    planes(crystal, nearest) -> Vector{Plane}
+
+All lattice planes whose spacing is at least `nearest` (Å), one of each kind that symmetry makes equal: that with the fewest negative indices. Multiples are there too, as (2 0 0) with half the spacing of (1 0 0).
+"""
+function planes(c::AbstractCrystal, nearest::Real)
+    nearest > 0 || throw(ArgumentError("the least spacing has to be more than nothing: there is no end of planes"))
+    A = lattice(c)
+    # an index is at most the length of its axis over the spacing
+    H = ntuple(k -> floor(Int, norm(A[:, k]) / nearest), Val(3))
+    out = Plane[]
+    for l in 0:H[3], k in -H[2]:H[2], h in -H[1]:H[1]
+        p = Plane(h, k, l)
+        (iszero(p.indices) || p != upright(p) || spacing(c, p) < nearest) && continue
+        p == argmax(q -> (count(>=(0), q.indices), Tuple(q.indices)), equivalents(c, p)) && push!(out, p)
+    end
+    out
+end
+
 "The rotations of the crystal in Cartesian coordinates, each once: its point group."
 function point_group(c::AbstractCrystal)
     A = lattice(c)

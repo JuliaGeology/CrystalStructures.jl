@@ -96,7 +96,7 @@ function Random.rand(rng::AbstractRNG, from::Random.SamplerTrivial{Crystal})
             e == 0 || (keep[todo[m].site[e]] = todo[m].number[e])
         end
     end
-    b = Crystal(c; sites=[Site(c.sites[i].position, [Species(keep[i])]) for i in eachindex(keep) if keep[i] != 0])
+    b = Crystal(c; sites=[Site(c.sites[i].position, [Species(keep[i])], c.sites[i].displacement) for i in eachindex(keep) if keep[i] != 0])
     Crystal(b; symmetry=filter(op -> holds(b, op), b.symmetry))
 end
 Base.eltype(::Type{Crystal}) = Crystal           # what `rand` makes of one

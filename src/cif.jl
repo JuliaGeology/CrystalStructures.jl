@@ -133,11 +133,15 @@ read_cif(path::String) = parse_cif(read(path, String))
 "Whether a value is one of the two CIF has for `not known` and `does not apply`."
 isunknown(s) = s == "?" || s == "."
 
-"A number of a CIF, without the uncertainty in parentheses: `5.6401(2)` is 5.6401."
-function cif_number(s::String)
+"A number of a CIF, without the uncertainty in parentheses: `5.6401(2)` is 5.6401. `NaN` if it is none."
+function maybe_number(s::String)
     k = findfirst('(', s)
     x = tryparse(Float64, k === nothing ? s : s[1:prevind(s, k)])
-    x === nothing ? throw(ArgumentError(string("not a number: ", s))) : x
+    x === nothing ? NaN : x
+end
+function cif_number(s::String)
+    x = maybe_number(s)
+    isnan(x) ? throw(ArgumentError(string("not a number: ", s))) : x
 end
 
 "The nearest multiple of 1/24 if it is within rounding of a file (0.3333): the translations of all space groups are such multiples."
@@ -236,10 +240,76 @@ function firstof(b::CIFBlock, names)
     String[]
 end
 
+"The first number that one of these items has, or `NaN` if none has one."
+function condition(b::CIFBlock, names)
+    for n in names
+        haskey(b, n) && !isempty(b[n]) || continue
+        x = maybe_number(b[n][1])
+        isnan(x) || return x
+    end
+    NaN
+end
+
+"How far the atom in the row `i` strays, in fractional coordinates of the lattice `A`; zero if the file does not say."
+function stray(b::CIFBlock, A, i)
+    label = b[haskey(b, "_atom_site_label") ? "_atom_site_label" : "_atom_site_type_symbol"][i]
+    rows = firstof(b, ("_atom_site_aniso_label",))
+    k = findfirst(==(label), rows)
+    X = zeros(SMatrix{3, 3, Float64, 9})
+    k === nothing || (X = tensor(b, A, k))
+    iszero(X) || ispositive(X) && return X
+    one = mean_square(b, i)
+    one > 0 && return one * inv(A' * A)          # the same in all directions
+    # no atom moves less than not at all: of an impossible tensor only the mean is left
+    mean = tr(A * X * A') / 3
+    mean > 0 ? mean * inv(A' * A) : zero(X)
+end
+
+"U (Å²) of the atom in the row `i`, or zero."
+function mean_square(b::CIFBlock, i)
+    for (item, unit) in (("_atom_site_u_iso_or_equiv", 1.0), ("_atom_site_b_iso_or_equiv", 1 / 8π^2))
+        haskey(b, item) || continue
+        U = unit * maybe_number(b[item][i])
+        isnan(U) || return U
+    end
+    0.0
+end
+
+"The tensor in the row `k` of those of a file, whose axes are the reciprocal ones made one long."
+function tensor(b::CIFBlock, A, k)
+    R = inv(A)
+    n = SVector(norm(R[1, :]), norm(R[2, :]), norm(R[3, :]))
+    for (item, unit) in (("_atom_site_aniso_u_", 1.0), ("_atom_site_aniso_b_", 1 / 8π^2))
+        haskey(b, string(item, "11")) || continue
+        part(ij) = unit * maybe_number(b[string(item, ij)][k])
+        xx, yy, zz, xy, xz, yz = part("11"), part("22"), part("33"), part("12"), part("13"), part("23")
+        U = SMatrix{3, 3, Float64, 9}(xx, xy, xz, xy, yy, yz, xz, yz, zz)
+        any(isnan, U) || return U .* (n * n')
+    end
+    zeros(SMatrix{3, 3, Float64, 9})
+end
+
+"A site with one more species, whose atoms stray by `V`: the mean over all atoms there for which it is known."
+function with(site::Site, s::Species, V)
+    X = site.displacement
+    if iszero(X)
+        X = V
+    elseif !iszero(V)
+        n = sum(q -> q.occupancy, site.species)
+        X = (n * X + s.occupancy * V) / (n + s.occupancy)
+    end
+    Site(site.position, push!(site.species, s), X)
+end
+
+"Whether a symmetric matrix gives every direction more than nothing."
+ispositive(X) = X[1, 1] > 0 && X[1, 1] * X[2, 2] > X[1, 2]^2 && det(X) > 0
+
 """
     Crystal(block::CIFBlock)
 
 The structure in a data block of a CIF: all sites of its cell, made from those listed by the symmetry operations of the file. Atoms listed at one place become one site with several species.
+
+How far the atoms stray from their places is read as well (U or B, along each direction or the mean of all), and made to fit the symmetry of each site. A published tensor that would be negative along some direction, which cannot be, is replaced by the mean that the file lists for the atom, or by its own.
 
 If the file lists no symmetry operations they are those of the space group it names, see [`SpaceGroup`](@ref).
 """
@@ -257,27 +327,37 @@ function Crystal(b::CIFBlock)
     X, Y, Z = b["_atom_site_fract_x"], b["_atom_site_fract_y"], b["_atom_site_fract_z"]
     sites = Site[]
     images = SVector{3, Float64}[]
+    strays = SMatrix{3, 3, Float64, 9}[]
     for i in eachindex(labels)
         !isempty(flag) && flag[i] == "dum" && continue                  # a dummy, not an atom
         (isunknown(X[i]) || isunknown(Y[i]) || isunknown(Z[i])) && throw(ArgumentError(string("no coordinates for the atom ", labels[i])))
         x = SVector{3, Float64}(cif_number(X[i]), cif_number(Y[i]), cif_number(Z[i]))
         z = element_of(isempty(symbols) || isunknown(symbols[i]) ? labels[i] : symbols[i])
         s = Species(z, isempty(occupancy) || isunknown(occupancy[i]) ? 1.0 : cif_number(occupancy[i]))
+        U = stray(b, A, i)
         empty!(images)
+        empty!(strays)
         for op in symmetry
             y = mod.(op(x), 1.0)
-            known = false
-            for q in images
-                periodic_distance(A, y, q) < SAME_PLACE && (known = true; break)
+            turned = op.rotation * U * op.rotation'
+            j = 0
+            for k in eachindex(images)
+                periodic_distance(A, y, images[k]) < SAME_PLACE && (j = k; break)
             end
-            known || push!(images, y)
+            if j == 0
+                push!(images, y)
+                push!(strays, turned)
+            else
+                strays[j] += turned
+            end
         end
-        for y in images
+        for (n, y) in enumerate(images)
+            V = strays[n] * (length(images) / length(symmetry))          # the mean over the operations that end here
             j = 0
             for k in eachindex(sites)
                 periodic_distance(A, y, sites[k].position) < SAME_PLACE && (j = k; break)
             end
-            j == 0 ? push!(sites, Site(y, [s])) : push!(sites[j].species, s)
+            j == 0 ? push!(sites, Site(y, [s], V)) : (sites[j] = with(sites[j], s, V))
         end
     end
     for s in sites
@@ -289,7 +369,8 @@ function Crystal(b::CIFBlock)
     end
     name = firstof(b, ("_chemical_name_mineral", "_chemical_name_common", "_chemical_name_systematic"))
     paper = firstof(b, ("_journal_paper_doi", "_citation_doi"))
-    Crystal(isempty(name) || isunknown(name[1]) ? b.name : name[1], A, sites, symmetry; reference=citation(b), doi=isempty(paper) || isunknown(paper[1]) ? "" : paper[1])
+    Crystal(isempty(name) || isunknown(name[1]) ? b.name : name[1], A, sites, symmetry; reference=citation(b), doi=isempty(paper) || isunknown(paper[1]) ? "" : paper[1],
+        temperature=condition(b, ("_diffrn_ambient_temperature", "_cell_measurement_temperature")), pressure=condition(b, ("_diffrn_ambient_pressure", "_cell_measurement_pressure")) / 1e6)          # from kPa
 end
 
 "The paper of a data block as text: authors (year) title. Journal volume, pages."
@@ -341,18 +422,38 @@ function Base.string(op::SymOp)
     out
 end
 
-"One site of each kind: the others are made of these by symmetry."
-function distinct_sites(c::AbstractCrystal)
-    A = lattice(c)
-    out = Site[]
-    for s in sites(c)
-        known = false
-        for q in out, op in symmetry(c)
-            periodic_distance(A, op(q.position), s.position) < SAME_PLACE && (known = true; break)
-        end
-        known || push!(out, s)
+"""
+    orbits(crystal) -> Vector{Vector{Int}}
+
+The sites sorted into sets that symmetry makes equal: `sites(crystal)[orbit[1]]` is one site of each set, and `length(orbit)` how many of them a cell has (the multiplicity in papers).
+"""
+function orbits(c::AbstractCrystal)
+    S = sites(c)
+    out = Vector{Int}[]
+    for i in eachindex(S)
+        k = findfirst(orbit -> reaches(c, S[orbit[1]], S[i]), out)
+        k === nothing ? push!(out, [i]) : push!(out[k], i)
     end
     out
+end
+
+"Whether an operation brings one site onto another."
+reaches(c::AbstractCrystal, a::Site, b::Site) = any(op -> periodic_distance(lattice(c), op(a.position), b.position) < SAME_PLACE, symmetry(c))
+
+"The name of the space group, if the operations are those of one of its settings; only its number if the origin is another one than the name implies."
+function print_group(io::IO, c::Crystal)
+    g = matching(settings(), c)
+    if g === nothing
+        # a centred triclinic cell, as of a feldspar, is not among the settings
+        all(op -> op.rotation == I || op.rotation == -I, c.symmetry) || return
+        print(io, "_space_group_IT_number ", any(op -> op.rotation == -I, c.symmetry) ? 2 : 1, '\n')
+        return
+    end
+    print(io, "_space_group_IT_number ", g.number, '\n')
+    all(op -> any(o -> o.rotation == op.rotation && periodic_distance(c.lattice, o.translation, op.translation) < SAME_PLACE, c.symmetry), symmetry(g)) || return
+    print(io, "_space_group_name_H-M_alt '", g.name)
+    isempty(g.choice) || g.choice[1] in ('1', '2', 'H', 'R') && print(io, " :", g.choice[1])
+    print(io, "'\n_space_group_name_Hall '", g.hall, "'\n")
 end
 
 function write_crystal(io::IO, c::Crystal, ::CIF)
@@ -364,17 +465,51 @@ function write_crystal(io::IO, c::Crystal, ::CIF)
     for (item, x) in (("_cell_length_a", a), ("_cell_length_b", b), ("_cell_length_c", d), ("_cell_angle_alpha", α), ("_cell_angle_beta", β), ("_cell_angle_gamma", γ))
         print(io, item, ' ', number(x), '\n')
     end
+    isnan(c.temperature) || print(io, "_diffrn_ambient_temperature ", c.temperature, '\n')
+    isnan(c.pressure) || print(io, "_diffrn_ambient_pressure ", number(1e6 * c.pressure), '\n')          # kPa
+    print_group(io, c)
     print(io, "loop_\n_space_group_symop_operation_xyz\n")
     for op in symmetry(c)
         print(io, '\'', string(op), "'\n")
     end
     print(io, "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\n")
+    first = [c.sites[orbit[1]] for orbit in orbits(c)]
+    known = any(s -> !iszero(s.displacement), first)
+    known && print(io, "_atom_site_U_iso_or_equiv\n")
     n = 0
-    for s in distinct_sites(c), q in s.species
-        print(io, symbol(q), n += 1, ' ', symbol(q))
+    for s in first, q in s.species
+        n += 1
+        print(io, symbol(q), n, ' ', symbol(q))
         for y in s.position
             print(io, ' ', number(y))
         end
-        print(io, ' ', number(q.occupancy), '\n')
+        print(io, ' ', number(q.occupancy))
+        known && print(io, ' ', iszero(s.displacement) ? "?" : number(tr(c.lattice * s.displacement * c.lattice') / 3))
+        print(io, '\n')
+    end
+    known && print_tensors(io, c, first)
+end
+
+"The tensors of the sites that do not stray by the same in all directions, along the reciprocal axes made one long as CIF has them."
+function print_tensors(io::IO, c::Crystal, first::Vector{Site})
+    R = inv(c.lattice)
+    G = R * R'
+    head = false
+    n = 0
+    for s in first
+        U = s.displacement
+        mean = tr(c.lattice * U * c.lattice') / 3
+        even = norm(U - mean * G) < 1e-4 * norm(U)
+        for q in s.species
+            n += 1
+            (even || iszero(U)) && continue
+            head || print(io, "loop_\n_atom_site_aniso_label\n_atom_site_aniso_U_11\n_atom_site_aniso_U_22\n_atom_site_aniso_U_33\n_atom_site_aniso_U_12\n_atom_site_aniso_U_13\n_atom_site_aniso_U_23\n")
+            head = true
+            print(io, symbol(q), n)
+            for (i, j) in ((1, 1), (2, 2), (3, 3), (1, 2), (1, 3), (2, 3))
+                print(io, ' ', round(U[i, j] / sqrt(G[i, i] * G[j, j]); digits=6))
+            end
+            print(io, '\n')
+        end
     end
 end

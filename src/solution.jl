@@ -140,6 +140,8 @@ function mix(ends::Vector{Crystal}, x::Vector{Float64}, tolerance::Float64, vaca
     positions = [s.position for s in a.sites]
     species = [scaled(s.species, x[1]) for s in a.sites]
     filled = fill(x[1], length(a.sites))
+    strays = [x[1] * s.displacement for s in a.sites]
+    unknown = [iszero(s.displacement) for s in a.sites]
     moved = zeros(SVector{3, Float64}, length(a.sites))
     name = string(round(x[1]; digits=3), ' ', a.name)
     from = cite(a)
@@ -161,19 +163,28 @@ function mix(ends::Vector{Crystal}, x::Vector{Float64}, tolerance::Float64, vaca
             moved[i] += y * (δ - round.(δ))
             filled[i] += y
             add!(species[i], b.sites[j].species, y)
+            strays[i] += y * B * b.sites[j].displacement * B'
+            unknown[i] |= iszero(b.sites[j].displacement)
         end
         for j in m.alone
             push!(positions, B * b.sites[j].position + m.shift)
             push!(moved, zeros(SVector{3, Float64}))
             push!(filled, y)
             push!(species, scaled(b.sites[j].species, y))
+            push!(strays, y * B * b.sites[j].displacement * B')
+            push!(unknown, iszero(b.sites[j].displacement))
         end
         name = string(name, " + ", round(y; digits=3), ' ', b.name)
         from = string(from, isempty(from) ? "" : " / ", cite(b))
     end
     turned = a.lattice * inv(lattice_matrix(cell_parameters(a)...))                       # the way the first one lies in space
-    S = [Site(inside.(positions[i] + moved[i] / filled[i]), filter(q -> q.occupancy > 1e-9, species[i])) for i in eachindex(positions) if filled[i] > 1e-9]
-    c = Crystal(name, turned * lattice_matrix(P...), S, a.symmetry; reference=isempty(from) ? "" : string("Mixture of: ", from))
+    S = Site[]
+    for i in eachindex(positions)
+        filled[i] > 1e-9 || continue
+        X = unknown[i] ? zero(strays[i]) : strays[i] / filled[i]
+        push!(S, Site(inside.(positions[i] + moved[i] / filled[i]), filter(q -> q.occupancy > 1e-9, species[i]), X))
+    end
+    c = Crystal(name, turned * lattice_matrix(P...), S, a.symmetry; reference=isempty(from) ? "" : string("Mixture of: ", from), temperature=common([e.temperature for e in ends]), pressure=common([e.pressure for e in ends]))
     Crystal(c; symmetry=filter(op -> holds(c, op), c.symmetry))
 end
 

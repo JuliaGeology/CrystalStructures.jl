@@ -26,7 +26,7 @@ function Base.:*(c::Crystal, M::SMatrix{3, 3, Rational{Int}, 9})
         for q in S
             known |= periodic_distance(A, x, q.position) < SAME_PLACE && unlike(s, q) < 1e-3
         end
-        known || push!(S, Site(x, copy(s.species)))
+        known || push!(S, Site(x, copy(s.species), B * s.displacement * B'))
     end
     length(S) == n || throw(ArgumentError(string("the cell should hold ", Int(n), " sites of ", c.name, ", but has ", length(S))))
     ops = SymOp[]
@@ -123,6 +123,8 @@ function doi(t::Tiling)
     p = used(t)
     all(q -> q.doi == p[1].doi, p) ? p[1].doi : ""
 end
+temperature(t::Tiling) = common([p.temperature for p in used(t)])
+pressure(t::Tiling) = common([p.pressure for p in used(t)])
 
 struct TiledAtoms
     tiling::Tiling
@@ -161,12 +163,15 @@ function sites(t::Tiling)
             n = a.piece
             before = length(out)
         end
-        push!(out, Site(inside.(B * a.position), t.parts[t.pattern[n]].sites[a.site - before].species))
+        p = t.parts[t.pattern[n]]
+        q = p.sites[a.site - before]
+        W = B * p.lattice
+        push!(out, Site(inside.(B * a.position), q.species, W * q.displacement * W'))
     end
     out
 end
 function Crystal(t::Tiling; name=join(unique!([p.name for p in used(t)]), " + "))
-    Crystal(name, lattice(t), sites(t); reference=reference(t), doi=doi(t))
+    Crystal(name, lattice(t), sites(t); reference=reference(t), doi=doi(t), temperature=temperature(t), pressure=pressure(t))
 end
 Base.show(io::IO, t::Tiling) = print(io, "Tiling of ", join(size(t.pattern), " × "), " cells (", join(unique!([p.name for p in used(t)]), ", "), ") with ", natoms(t), " atoms")
 

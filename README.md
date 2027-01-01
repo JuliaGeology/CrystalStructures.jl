@@ -29,10 +29,15 @@ plot(c)                                 # a simpler picture
 #### Properties of an existing crystal
 ```julia
 reference(c), doi(c)                    # the paper that the structure is from
+temperature(c), pressure(c)             # of the measurement: 293 K, and NaN GPa since the file does not say
 density(c)                              # 3576.8 kg/m³
 spacing(c, Plane(1, 1, 1))              # 4.668 Å
 equivalents(c, Plane(1, 1, 1))          # the four octahedral planes
+planes(c, 1.0)                          # all planes at least 1 Å apart, one of each kind
 find_symmetry(c)                        # the symmetry operations, found from the atoms; those that the file lists are symmetry(c)
+symmetrize(c)                           # the atoms and the cell moved onto that symmetry exactly
+orbits(c)                               # the sites sorted into sets that symmetry makes equal
+displacements(c)                        # how far the atoms stray from their sites by the motion of heat, ⟨uᵢ uⱼ⟩ in Å²
 valences(c), valence_misfit(c)          # bond-valence sums of the cations in oxides, and how far they are from the charges
 ```
 
@@ -84,7 +89,6 @@ Here `c`, `a` and `b` are crystals, `M` is a 3 × 3 matrix of integers, `F` and 
 | `Tiling([a, b], [1, 1, 2])` | *ρ*(**x**) = Σ**ₙ** *ρ*ₚ₍**ₙ**₎(**x** − **t**ₙ) | Stack cells of `a` and `b` along c in the order `a`, `a`, `b`, and repeat: polytypes, twins, mixed layers. The cells need the same axes a and b, or with `stretch=0.02` nearly the same |
 | `Tiling([a, b], N)` | the same | Fill a block of cells: the one at `i`, `j`, `k` is `a` where `N[i, j, k]` is 1 and `b` where it is 2 |
 | `clashes(p₁ ∪ p₂)` | | List the atoms of different pieces that are too close to each other |
-| `voronoi(Ω, centers; gap)` | {**x** ∈ Ω : \|**x** − **x**ᵢ\| < \|**x** − **x**ⱼ\| for all *j*} | Divide `Ω` into grains, one around each of `centers`, with an empty `gap` between them |
 | `rotation(rng)` | | Make a random rotation, all orientations equally likely |
 | `Plane(h, k, l)` | (*hkl*) | The lattice planes with the indices `h`, `k`, `l` |
 | `Direction(u, v, w)` | [*uvw*] | The direction `u` a + `v` b + `w` c along the axes |

@@ -85,10 +85,10 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
             found = Dict(symbol(z) => n for (z, n) in composition(c))
             heavy = setdiff(keys(formula), ("H", "D"))
             cells = sum(found[e] for e in heavy) / sum(formula[e] for e in heavy)
-            name == "augite" || @test issetequal(setdiff(keys(found), ("H", "D")), heavy) && all(e -> isapprox(found[e], cells * formula[e]; rtol=0.05, atol=0.03cells), heavy)     # (the formula in the file of augite omits its Ti)
+            @test issetequal(setdiff(keys(found), ("H", "D")), heavy) && all(e -> isapprox(found[e], cells * formula[e]; rtol=0.05, atol=0.03cells), heavy)
             missing_h = get(formula, "H", 0.0) * cells - get(found, "H", 0.0)
-            haskey(b, "_exptl_crystal_density_diffrn") && name != "palygorskite" && @test isapprox(density(c) / 1000 + missing_h * 1.008 / 0.6022141 / volume(c), cif_number(only(b["_exptl_crystal_density_diffrn"])); rtol=4e-3)     # (palygorskite: that of the file has only some of the H)
-            name == "chloritoid" || @test (haskey(formula, "H") && !haskey(found, "H")) == (Symbol(name) in CrystalStructures.WITHOUT_HYDROGEN)     # (its formula leaves them out too)
+            haskey(b, "_exptl_crystal_density_diffrn") && @test isapprox(density(c) / 1000 + missing_h * 1.008 / 0.6022141 / volume(c), cif_number(only(b["_exptl_crystal_density_diffrn"])); rtol=4e-3)
+            name == "chloritoid" || @test (missing_h > 0.6cells * get(formula, "H", 0.0)) == (Symbol(name) in CrystalStructures.WITHOUT_HYDROGEN)     # (its formula leaves them out too)
             # no two atoms in one place: C and O are 1.2 Å apart, nothing but hydrogen is nearer
             solid = [s.position for s in c.sites if sum(q.occupancy for q in s.species) > 0.995 && !CrystalStructures.ishydrogen(s)]
             @test all(CrystalStructures.periodic_distance(c.lattice, solid[i], solid[j]) > 1.1 for i in eachindex(solid) for j in 1:i-1)
@@ -132,6 +132,12 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         r, z = equivalents(q, Plane(1, 0, 1)), equivalents(q, Plane(0, 1, 1))
         @test length(r) == length(z) == 3 && isdisjoint(r, z)      # the two rhombohedra differ
         @test length(equivalents(q, Direction(1, 0, 0))) == 3
+        # all planes down to a spacing: halite by hand, and none of a kind missing or there twice
+        @test planes(c, a / 2) == [Plane(1, 0, 0), Plane(2, 0, 0), Plane(1, 1, 0), Plane(1, 1, 1)]
+        all_planes = reduce(vcat, equivalents.(Ref(q), planes(q, 1.2)))
+        every = [Plane(h, k, l) for l in -6:6 for k in -6:6 for h in -6:6 if (h, k, l) != (0, 0, 0)]
+        @test allunique(all_planes) && 2length(all_planes) == count(p -> spacing(q, p) >= 1.2, every)
+        @test_throws ArgumentError planes(c, 0)
     end
 
     @testset "arithmetic of crystals" begin
@@ -232,6 +238,31 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
             shaken = Crystal(p; sites=[Site(s.position + inv(p.lattice) * 0.0015normalize(randn(rng, 3)), s.species) for s in p.sites])
             @test length(find_symmetry(shaken)) * centred == n && length(find_symmetry(shaken; tolerance=1e-5)) == 1
         end
+        # shaken atoms and a strained cell, moved back
+        exact(c, a, b) = a.rotation == b.rotation && CrystalStructures.periodic_distance(c.lattice, a.translation, b.translation) < 1e-10
+        for name in (:quartz, :spinel, :calcite, :albite, :diopside, :almandine)
+            c = Crystal(name) + [0.31, 0.17, 0.23]
+            strain = I + 2e-4 * Symmetric(randn(rng, 3, 3))
+            off = Crystal(strain * c; sites=[Site(s.position + inv(c.lattice) * 0.003normalize(randn(rng, 3)), s.species) for s in c.sites], symmetry=[SymOp()])
+            s = symmetrize(off; tolerance=0.03)
+            @test length(s.symmetry) == length(c.symmetry) && all(op -> CrystalStructures.holds(s, op; tolerance=1e-10), s.symmetry)
+            @test all(any(o -> exact(s, a * b, o), s.symmetry) for a in s.symmetry[1:min(end, 24)], b in s.symmetry)
+            @test all(CrystalStructures.periodic_distance(s.lattice, a.position, b.position) < 0.01 for (a, b) in zip(s.sites, off.sites)) && [q.species for q in s.sites] == [q.species for q in c.sites]
+            @test norm(s.lattice - off.lattice) < 1e-3 * norm(off.lattice) && issymmetric(round.(s.lattice / off.lattice; digits=10))
+            @test length.(orbits(s)) == length.(orbits(c)) && SpaceGroup(s).number == SpaceGroup(c).number
+            again = symmetrize(s)
+            @test again.lattice ≈ s.lattice && all(a.position ≈ b.position for (a, b) in zip(again.sites, s.sites))
+        end
+        kinds(name) = [(symbol(Crystal(name).sites[o[1]].species[1]), length(o)) for o in orbits(Crystal(name))]
+        @test sort(kinds(:quartz)) == [("O", 6), ("Si", 3)] && sort(kinds(:spinel)) == [("Al", 16), ("Mg", 8), ("O", 32)]
+        @test all(n -> sort(reduce(vcat, orbits(Crystal(n)))) == eachindex(sites(Crystal(n))), (:albite, :beryl, :talc))
+        # the space group in a file
+        text = sprint(write_crystal, Crystal(:spinel), CIF())
+        @test occursin("_space_group_IT_number 227\n", text) && occursin("'F d -3 m :", text)
+        @test length(symmetry(parse_crystal(replace(text, "_space_group_symop_operation_xyz" => "_gone")))) == 192
+        @test occursin("_space_group_IT_number 2\n", sprint(write_crystal, Crystal(:albite), CIF()))          # C -1, which is not in the table
+        text = sprint(write_crystal, Crystal(:quartz) + [0.3, 0.2, 0.1], CIF())
+        @test occursin("_space_group_IT_number 154\n", text) && !occursin("H-M", text)
         h = Crystal(:halite)
         @test length(find_symmetry(h * (2, 1, 1))) == 192 ÷ 3 * 2          # a square prism of two cubes
         @test length(find_symmetry(Diagonal([1, 1, 1.01]) * h)) == 64
@@ -319,6 +350,66 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
                 @test length(b.sites) == length(c.sites) && length(b.symmetry) == length(c.symmetry) && density(b) ≈ density(c)
             end
         end
+    end
+
+    @testset "displacements, temperature and pressure" begin
+        c = Crystal(:periclase)
+        @test temperature(c) == 297.15 && pressure(c) == 1e-4 && all(d -> d ≈ 0.00431I || d ≈ 0.00469I, displacements(c))
+        @test occursin("measured at 297.15 K and 0.0001 GPa", sprint(show, MIME"text/plain"(), c))
+        @test temperature(Crystal(:ice)) == 100 && isnan(pressure(Crystal(:ice))) && pressure(Crystal(:siderite)) == 0.02          # given in the title only
+        @test isnan(temperature(Crystal(:quartz))) && Crystal(:quartz) == Crystal(:quartz)
+        @test all(iszero, displacements(Crystal(:halite)))
+        # quartz: the tensor of Si along a, by hand
+        q = Crystal(:quartz)
+        k = findfirst(s -> main_species(s).number == 14 && isapprox(s.position, [0.47, 0, 0.66667]), sites(q))
+        reciprocal = cartesian(q, Plane(1, 0, 0))
+        @test dot(reciprocal, displacements(q)[k] * reciprocal) / dot(reciprocal, reciprocal) ≈ 0.00733 rtol=0.01
+        # every tensor is possible, and turned by the symmetry as the site is
+        for name in (:quartz, :calcite, :albite, :forsterite, :cinnabar, :anatase, :pyrope, :leucite)
+            c = symmetrize(Crystal(name))
+            @test all(d -> eigmin(Symmetric(Matrix(d))) > 0, displacements(c))
+            fits = true
+            for op in symmetry(c), s in sites(c)
+                other = argmin(q -> CrystalStructures.periodic_distance(lattice(c), op(s.position), q.position), sites(c))
+                fits &= op.rotation * s.displacement * op.rotation' ≈ other.displacement
+            end
+            @test fits
+            # they go with the crystal: another cell, turned, moved, and through a file
+            R = rotation([1, 2, 3], 40)
+            @test displacements(c * (2, 1, 1))[1:2] ≈ displacements(c)[[1, 1]]
+            @test displacements(R * c + [0.3, 0.1, 0.7])[1] ≈ R * displacements(c)[1] * R'
+            back = parse_crystal(sprint(write_crystal, c, CIF()))
+            @test all(s -> isapprox(displacements(back)[argmin([CrystalStructures.periodic_distance(lattice(c), s.position, q.position) for q in sites(back)])], lattice(c) * s.displacement * lattice(c)'; atol=1e-5), sites(c))
+            @test isequal((temperature(back), pressure(back)), (temperature(c), pressure(c)))
+        end
+        @test sum(tr, displacements(primitive(Crystal(:calcite)))) ≈ sum(tr, displacements(Crystal(:calcite))) / 3
+        # mixtures, whole atoms, slabs and tilings keep them; only what all endmembers know is known of a mixture
+        fo, fa = Crystal(:forsterite), Crystal(:fayalite)
+        mix = Crystal(fo + fa)
+        @test tr(displacements(mix)[1]) ≈ (tr(displacements(fo)[1]) + tr(displacements(fa)[1])) / 2 rtol=0.02
+        @test isnan(temperature(mix)) && temperature(Crystal(fo + fo)) == temperature(fo)
+        @test all(iszero, displacements(Crystal(Crystal(:halite) + Crystal(:sylvite))))
+        @test displacements(rand(Xoshiro(1), mix))[1] ≈ displacements(mix)[1]
+        s = Crystal(Slab(q, Plane(0, 0, 1), 10))
+        @test all(d -> any(e -> isapprox(tr(d), tr(e)), displacements(q)), displacements(s))
+        t = Tiling([q], [1, 1])
+        @test displacements(t)[1:9] ≈ displacements(q) && isnan(temperature(t)) && temperature(Tiling([Crystal(:periclase)], [1, 1])) == 297.15
+        # B in place of U, the mean where a tensor cannot be, and rows without a value
+        text(rows) = "data_x\n_cell_length_a 4\n_cell_length_b 5\n_cell_length_c 6\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n_cell_measurement_temperature '293(2) K'\n_cell_measurement_pressure 101.3(1)\nloop_\n_symmetry_equiv_pos_as_xyz\nx,y,z\n" * rows
+        atoms = "loop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_B_iso_or_equiv\nSi1 0 0 0 0.8(1)\nO1 .5 .5 .5 ?\nO2 .5 0 .5 0.4\n"
+        tensors = "loop_\n_atom_site_aniso_label\n_atom_site_aniso_B_11\n_atom_site_aniso_B_22\n_atom_site_aniso_B_33\n_atom_site_aniso_B_12\n_atom_site_aniso_B_13\n_atom_site_aniso_B_23\nSi1 1 2 3 0 0 0\nO1 -1 2 2 0 0 0\nO2 1 1 1 2 0 0\n"
+        x = parse_crystal(text(atoms * tensors))
+        @test 8 * π^2 * displacements(x) ≈ [Diagonal([1.0, 2, 3]), Diagonal([1.0, 1, 1]), Diagonal([0.4, 0.4, 0.4])]
+        @test temperature(x) == 293 && isnan(temperature(parse_crystal(replace(text(atoms), "293(2) K" => "room")))) && pressure(x) ≈ 1.013e-4
+        @test 8 * π^2 * displacements(parse_crystal(text(atoms))) ≈ [0.8I(3), 0I(3), 0.4I(3)]
+        @test iszero(displacements(parse_crystal(text(replace(atoms, "0.8(1)" => "fixed"))))[1])
+        @test temperature(parse_crystal(replace(text(atoms), "_cell_measurement_temperature" => "_diffrn_ambient_temperature ?\n_cell_measurement_temperature"))) == 293
+        # an atom for which it is not known takes that of its equals
+        half = Crystal("half", 4.0I(3), [Site([0.0, 0, 0], [Species(14)], 0.01I(3) / 16), Site([0.5, 0.5, 0.5], [Species(14)])])
+        @test displacements(symmetrize(half)) ≈ [0.01I(3), 0.01I(3)]
+        # two elements on one site: the mean over their atoms
+        both = "loop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\n_atom_site_U_iso_or_equiv\nSi1 0 0 0 0.25 0.01\nAl1 0 0 0 0.75 0.02\n"
+        @test only(displacements(parse_crystal(text(both)))) ≈ 0.0175I(3)
     end
 
     @testset "bond valences" begin

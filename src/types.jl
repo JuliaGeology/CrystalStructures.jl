@@ -34,15 +34,22 @@ atomic_mass(number::Integer) = ATOMIC_MASS[number]
 atomic_mass(s::Species) = ATOMIC_MASS[s.number]
 
 """
-    Site(position, species)
+    Site(position, species, displacement = zeros)
 
 A place in the unit cell: its fractional coordinates, and the elements found there. A site shared by Al and Si has two species; where occupancies add up to less than one the site is partly empty.
+
+`displacement` says how far the atoms stray from the place by the motion of heat and by disorder: the mean of **u** **u**ᵀ, with **u** in fractional coordinates as the position is. Zero stands for not known. [`displacements`](@ref) gives it in Å².
 """
 struct Site
     position::SVector{3, Float64}
     species::Vector{Species}
+    displacement::SMatrix{3, 3, Float64, 9}
 end
+Site(position, species::Vector{Species}) = Site(position, species, zeros(SMatrix{3, 3, Float64, 9}))
 Site(position, species::Species) = Site(position, [species])
+
+"The same site after the change of coordinates x → W x + t, brought into the cell."
+carried(s::Site, W, t) = Site(inside.(W * s.position + t), copy(s.species), W * s.displacement * W')
 
 "The species with the largest share of a site."
 function main_species(s::Site)
@@ -89,14 +96,25 @@ symmetry(c::AbstractCrystal) = c.symmetry
 reference(c::AbstractCrystal) = c.reference
 "The digital object identifier of the paper that a structure is from; empty if it has none or it is not known."
 doi(c::AbstractCrystal) = c.doi
+"The temperature (K) at which a structure was measured; `NaN` if it is not known."
+temperature(c::AbstractCrystal) = c.temperature
+"The pressure (GPa) at which a structure was measured; `NaN` if it is not known. The air is 0.0001 GPa, which many papers give as 0."
+pressure(c::AbstractCrystal) = c.pressure
 
 """
-    Crystal(name, lattice, sites, symmetry = [SymOp()]; reference = "", doi = "")
-    Crystal(crystal; name, lattice, sites, symmetry, reference, doi)
+    displacements(crystal) -> Vector{SMatrix{3, 3}}
+
+How far the atoms of each of the [`sites`](@ref) stray from their place, by the motion of heat and by disorder: the mean squares ⟨uᵢ uⱼ⟩ (Å²) along the Cartesian axes. A third of the trace is the U of papers, the mean square along any one direction. Zero stands for not known.
+"""
+displacements(c::AbstractCrystal) = [lattice(c) * s.displacement * lattice(c)' for s in sites(c)]
+
+"""
+    Crystal(name, lattice, sites, symmetry = [SymOp()]; reference = "", doi = "", temperature = NaN, pressure = NaN)
+    Crystal(crystal; name, lattice, sites, symmetry, reference, doi, temperature, pressure)
 
 The structure of a crystal. The columns of `lattice` are the axes a, b, c (Å) in Cartesian coordinates, `sites` are all sites of the cell and `symmetry` all its symmetry operations.
 
-`reference` and `doi` say which paper the structure is from. Files give them, and they stay with the crystal when it is changed (the second form: a copy with some fields replaced), written or converted. Please cite that paper when you use the structure.
+`reference` and `doi` say which paper the structure is from. Files give them, and they stay with the crystal when it is changed (the second form: a copy with some fields replaced), written or converted. Please cite that paper when you use the structure. `temperature` (K) and `pressure` (GPa) are those of the measurement and stay with it in the same way.
 
 Structures read from files have y parallel to b and x to a* (the normal of (100)), so that z is in the plane of b and c. In a cell with right angles x, y, z are a, b, c.
 """
@@ -107,14 +125,25 @@ struct Crystal <: AbstractCrystal
     symmetry::Vector{SymOp}
     reference::String
     doi::String
+    temperature::Float64
+    pressure::Float64
 end
-Crystal(name, lattice, sites, symmetry=[SymOp()]; reference="", doi="") = Crystal(name, lattice, sites, symmetry, reference, doi)
-Crystal(c::Crystal; name=c.name, lattice=c.lattice, sites=c.sites, symmetry=c.symmetry, reference=c.reference, doi=c.doi) = Crystal(name, lattice, sites, symmetry, reference, doi)
+Crystal(name, lattice, sites, symmetry=[SymOp()]; reference="", doi="", temperature=NaN, pressure=NaN) = Crystal(name, lattice, sites, symmetry, reference, doi, temperature, pressure)
+Crystal(c::Crystal; name=c.name, lattice=c.lattice, sites=c.sites, symmetry=c.symmetry, reference=c.reference, doi=c.doi, temperature=c.temperature, pressure=c.pressure) = Crystal(name, lattice, sites, symmetry, reference, doi, temperature, pressure)
 
-Base.:(==)(a::Site, b::Site) = a.position == b.position && a.species == b.species
-Base.hash(s::Site, h::UInt) = hash(s.species, hash(s.position, hash(:Site, h)))
-Base.:(==)(a::Crystal, b::Crystal) = a.name == b.name && a.lattice == b.lattice && a.sites == b.sites && a.symmetry == b.symmetry && a.reference == b.reference && a.doi == b.doi
-Base.hash(c::Crystal, h::UInt) = hash(c.symmetry, hash(c.sites, hash(c.lattice, hash(c.name, hash(c.reference, hash(c.doi, hash(:Crystal, h)))))))
+Base.:(==)(a::Site, b::Site) = a.position == b.position && a.species == b.species && a.displacement == b.displacement
+Base.hash(s::Site, h::UInt) = hash(s.displacement, hash(s.species, hash(s.position, hash(:Site, h))))
+function Base.:(==)(a::Crystal, b::Crystal)
+    a.name == b.name && a.lattice == b.lattice && a.sites == b.sites && a.symmetry == b.symmetry && a.reference == b.reference && a.doi == b.doi || return false
+    isequal(a.temperature, b.temperature) && isequal(a.pressure, b.pressure)          # two that are not known are equal
+end
+function Base.hash(c::Crystal, h::UInt)
+    h = hash(c.pressure, hash(c.temperature, hash(:Crystal, h)))
+    hash(c.symmetry, hash(c.sites, hash(c.lattice, hash(c.name, hash(c.reference, hash(c.doi, h))))))
+end
+
+"What all of these have in common, or `NaN`."
+common(x) = !isempty(x) && all(==(first(x)), x) ? first(x) : NaN
 
 function Base.show(io::IO, c::Crystal)
     print(io, "Crystal(", c.name, ", ")
@@ -129,6 +158,10 @@ function Base.show(io::IO, ::MIME"text/plain", c::Crystal)
     show(io, c)
     a, b, d, α, β, γ = round.(cell_parameters(c); digits=4)
     print(io, "\n  a, b, c  ", a, ", ", b, ", ", d, " Å\n  α, β, γ  ", α, ", ", β, ", ", γ, "°\n  ", length(c.sites), " sites, ", length(c.symmetry), " symmetry operations")
+    isnan(c.temperature) && isnan(c.pressure) || print(io, "\n  measured at ")
+    isnan(c.temperature) || print(io, c.temperature, " K")
+    isnan(c.temperature) || isnan(c.pressure) || print(io, " and ")
+    isnan(c.pressure) || print(io, c.pressure, " GPa")
     isempty(c.reference) || print(io, "\n  ", c.reference)
     isempty(c.doi) || print(io, "\n  https://doi.org/", c.doi)
 end

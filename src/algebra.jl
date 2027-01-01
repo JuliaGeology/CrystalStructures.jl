@@ -41,7 +41,7 @@ function Base.:*(c::Crystal, M::SMatrix{3, 3, Int, 9})
     N = adjugate(M)
     handed = det(M) > 0 ? 1 : -1
     B = N * handed / d
-    S = [Site(inside.(B * (s.position + x)), copy(s.species)) for s in c.sites for x in n]
+    S = [carried(s, B, B * x) for s in c.sites for x in n]
     ops = SymOp[]
     for op in c.symmetry
         W = N * op.rotation * M * handed
@@ -81,7 +81,7 @@ Base.:-(c::Crystal, v::AbstractVector{<:Real}) = c + (-v)
 
 "A crystal moved by a vector in fractional coordinates."
 shifted(c::Crystal, v::SVector{3, Float64}) =
-    Crystal(c; sites=[Site(inside.(s.position + v), s.species) for s in c.sites], symmetry=[SymOp(op.rotation, inside.(op.translation + v - op.rotation * v)) for op in c.symmetry])
+    Crystal(c; sites=[carried(s, I, v) for s in c.sites], symmetry=[SymOp(op.rotation, inside.(op.translation + v - op.rotation * v)) for op in c.symmetry])
 
 """
     rotation(axis, angle)

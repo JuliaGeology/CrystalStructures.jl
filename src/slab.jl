@@ -87,9 +87,11 @@ function Crystal(s::Slab; vacuum::Real=15.0)
     B = inv(A)
     S = Site[]
     for a in atoms(s)
-        push!(S, Site(inside.(B * a.position), copy(s.crystal.sites[a.site].species)))
+        q = s.crystal.sites[a.site]
+        W = B * s.crystal.lattice
+        push!(S, Site(inside.(B * a.position), copy(q.species), W * q.displacement * W'))
     end
-    Crystal(s.crystal.name, A, S; reference=s.crystal.reference, doi=s.crystal.doi)
+    Crystal(s.crystal; lattice=A, sites=S, symmetry=[SymOp()])
 end
 
 """

@@ -7,11 +7,11 @@ module CrystalStructures
 
 using LinearAlgebra, Random, StaticArrays
 
-export AbstractStructure, AbstractCrystal, Crystal, Site, Species, SymOp, lattice, sites, symmetry, reference, doi, symbol, atomic_number, atomic_mass, main_species
+export AbstractStructure, AbstractCrystal, Crystal, Site, Species, SymOp, lattice, sites, symmetry, reference, doi, temperature, pressure, displacements, symbol, atomic_number, atomic_mass, main_species
 export volume, density, composition, cell_parameters, point_group
-export Miller, Plane, Direction, cartesian, spacing, equivalents
+export Miller, Plane, Direction, cartesian, spacing, equivalents, planes
 export rotation, solid_solution, Mixture
-export primitive, primitive_axes, conventional, conventional_axes, find_symmetry, SpaceGroup
+export primitive, primitive_axes, conventional, conventional_axes, find_symmetry, symmetrize, orbits, SpaceGroup
 export Region, Convex, Ball, form, Piece, Atom, atoms, natoms
 export Slab, area, terminations, Aggregate, Clash, clashes, voronoi, Tiling
 export minerals
