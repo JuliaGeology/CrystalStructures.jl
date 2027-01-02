@@ -14,7 +14,7 @@ The code and documentation in this package is produced and maintained with the u
 ## Usage
 ```julia
 using CrystalStructures
-c = Crystal(:spinel)                    # one of the 256 common minerals that come with the package, see minerals()
+c = Crystal(:spinel)                    # one of the 419 minerals that come with the package, see minerals()
 c = read_crystal("spinel.cif")          # or a file: CIF or POSCAR
 
 using CairoMakie                        # or GLMakie
@@ -105,4 +105,4 @@ A number times a crystal is an amount (`2a`), a matrix times a crystal acts in s
 
 A structure is someone's measurement. Every `Crystal` has the `reference` and (when available) the `doi` of its source paper. These are read from the `.cif` file, stay when you change or convert the crystal, and are written with it. Please cite that paper when you use a structure.
 
-The 256 files in `data` are from the [Crystallography Open Database](https://www.crystallography.net) (COD), generally unchanged. COD [offers its records under CC0](https://www.crystallography.net/archives/2024/talks/NOBUGS-Talk/slides2-policy.pdf) (slide 9), and the files ask for "proper attribution to the journal article". Most came to COD from the American Mineralogist Crystal Structure Database (Downs & Hall-Wallace, 2003, American Mineralogist 88, 247).
+The 419 files in `data` are from the [Crystallography Open Database](https://www.crystallography.net) (COD), generally unchanged. COD [offers its records under CC0](https://www.crystallography.net/archives/2024/talks/NOBUGS-Talk/slides2-policy.pdf) (slide 9), and the files ask for "proper attribution to the journal article". Most came to COD from the American Mineralogist Crystal Structure Database (Downs & Hall-Wallace, 2003, American Mineralogist 88, 247).

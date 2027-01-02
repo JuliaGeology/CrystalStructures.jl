@@ -104,7 +104,7 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
             # no two atoms in one place: C and O are 1.2 Å apart, nothing but hydrogen is nearer
             solid = [s.position for s in c.sites if sum(q.occupancy for q in s.species) > 0.995 && !CrystalStructures.ishydrogen(s)]
             @test all(CrystalStructures.periodic_distance(c.lattice, solid[i], solid[j]) > 1.1 for i in eachindex(solid) for j in 1:i-1)
-            @test volume(c) ≈ cif_number(only(b["_cell_volume"])) rtol = 2e-4
+            @test volume(c) ≈ cif_number(only(b["_cell_volume"])) rtol = 2e-4 atol = 0.05          # some files round to 0.1 Å³
             @test all(cell_parameters(c) .≈ [cif_number(only(b["_cell_" * k])) for k in ("length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma")])
             # every operation maps the crystal onto itself, and in space turns without stretching
             same(p, q) = CrystalStructures.periodic_distance(c.lattice, p, q) < 0.05
@@ -114,12 +114,16 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
     end
 
     @testset "library" begin
-        @test issorted(minerals()) && allunique(minerals()) && length(minerals()) == 256 && length(minerals(hydrogen=true)) == 223
+        @test issorted(minerals()) && allunique(minerals()) && length(minerals()) == 419 && length(minerals(hydrogen=true)) == 386
         for name in minerals()
             c = Crystal(name)
             @test !isempty(c.reference) && c.sites == read_crystal(path(name)).sites
+            @test lowercase(c.name) == string(name)
         end
         @test Crystal(:halite).doi == "10.2138/am-2004-0124" && Crystal(:quartz).doi == "10.3749/canmin.46.5.1501"
+        # forms that exist only when hot or squeezed
+        @test temperature(Crystal(:iron_fcc)) == 1189 && pressure(Crystal(:iron_hcp)) ≈ 61 && pressure(Crystal(:post_perovskite)) ≈ 116
+        @test density(Crystal(:iron_hcp)) > density(Crystal(:iron)) > density(Crystal(:iron_fcc))
         @test_throws ArgumentError Crystal(:unobtainium)
         @test CrystalStructures.url(COD(9000107)) == "https://www.crystallography.net/cod/9000107.cif"
         @test_throws ArgumentError COD(12)
@@ -468,8 +472,8 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         m = Crystal(:magnetite)
         @test Set(round.(Int, [x.charge for x in valences(m)])) ⊆ Set((2, 3))
         @test isnan(valence_misfit(Crystal(:halite))) && isempty(valences(Crystal(:gold)))          # no oxygen
-        # the library: those without partly filled sites, but for a few known to be rough or stretched
-        full = [n for n in Symbol.(MINERALS) if all(s -> sum(q.occupancy for q in s.species) > 0.98, sites(Crystal(n)))]
+        # the library: those without partly filled sites, and not squeezed; a few are known to be rough or stretched
+        full = [n for n in Symbol.(MINERALS) if all(s -> sum(q.occupancy for q in s.species) > 0.98, sites(Crystal(n))) && !(pressure(Crystal(n)) > 1)]
         x = [valence_misfit(Crystal(n)) for n in full]
         @test all(y -> isnan(y) || y < 0.5, x) && sort(filter(!isnan, x))[end ÷ 2] < 0.12
         @test all(n -> valence_misfit(Crystal(n)) < 0.16, (:talc, :anthophyllite, :kalsilite, :alunite, :muscovite, :albite, :calcite, :forsterite))
