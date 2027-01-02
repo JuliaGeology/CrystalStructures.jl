@@ -98,9 +98,10 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
             heavy = setdiff(keys(formula), ("H", "D"))
             cells = sum(found[e] for e in heavy) / sum(formula[e] for e in heavy)
             @test issetequal(setdiff(keys(found), ("H", "D")), heavy) && all(e -> isapprox(found[e], cells * formula[e]; rtol=0.05, atol=0.03cells), heavy)
-            missing_h = get(formula, "H", 0.0) * cells - get(found, "H", 0.0)
-            haskey(b, "_exptl_crystal_density_diffrn") && @test isapprox(density(c) / 1000 + missing_h * 1.008 / 0.6022141 / volume(c), cif_number(only(b["_exptl_crystal_density_diffrn"])); rtol=4e-3)
-            name == "chloritoid" || @test (missing_h > 0.6cells * get(formula, "H", 0.0)) == (Symbol(name) in CrystalStructures.WITHOUT_HYDROGEN)     # (its formula leaves them out too)
+            heavy_h = get(formula, "D", 0.0) * cells          # deuterium of samples for neutrons, which we read as hydrogen
+            missing_h = get(formula, "H", 0.0) * cells + heavy_h - get(found, "H", 0.0)
+            haskey(b, "_exptl_crystal_density_diffrn") && @test isapprox(density(c) / 1000 + (missing_h * 1.008 + heavy_h * 1.006) / 0.6022141 / volume(c), cif_number(only(b["_exptl_crystal_density_diffrn"])); rtol=4e-3)
+            name == "chloritoid" || @test (missing_h > 0.6 * (cells * get(formula, "H", 0.0) + heavy_h)) == (Symbol(name) in CrystalStructures.WITHOUT_HYDROGEN)     # (its formula leaves them out too)
             # no two atoms in one place: C and O are 1.2 Å apart, nothing but hydrogen is nearer
             solid = [s.position for s in c.sites if sum(q.occupancy for q in s.species) > 0.995 && !CrystalStructures.ishydrogen(s)]
             @test all(CrystalStructures.periodic_distance(c.lattice, solid[i], solid[j]) > 1.1 for i in eachindex(solid) for j in 1:i-1)
@@ -114,7 +115,7 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
     end
 
     @testset "library" begin
-        @test issorted(minerals()) && allunique(minerals()) && length(minerals()) == 419 && length(minerals(hydrogen=true)) == 386
+        @test issorted(minerals()) && allunique(minerals()) && length(minerals()) == 467 && length(minerals(hydrogen=true)) == 431
         for name in minerals()
             c = Crystal(name)
             @test !isempty(c.reference) && c.sites == read_crystal(path(name)).sites

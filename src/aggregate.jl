@@ -113,11 +113,12 @@ end
 # radii.
 function nearest_allowed(crystals::Vector{Crystal}, S::Vector{Site}, closeness::Float64)
     least = Dict{Tuple{UInt8, UInt8}, Float64}()
+    reach = max(4.0, 2 * maximum(radius, S))
     done = Crystal[]
     for c in crystals
         any(b -> b.sites == c.sites && all(cell_parameters(b) .≈ cell_parameters(c)), done) && continue          # the same one, turned
         push!(done, c)
-        for t in neighbours(c, DistanceRule(4.0))
+        for t in neighbours(c, DistanceRule(reach))
             filled(c.sites[t.i]) + filled(c.sites[t.j]) > 1.05 || continue               # (places of one split atom are nearer than two atoms can be)
             a, b = minmax(main_species(c.sites[t.i]).number, main_species(c.sites[t.j]).number)
             least[(a, b)] = min(get(least, (a, b), Inf), t.distance)

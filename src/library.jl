@@ -16,28 +16,31 @@ const LIBRARY_CONDITIONS = Dict{Symbol, Tuple{Float64, Float64}}(read_condition(
 
 # X-rays hardly see hydrogen, and these papers do not place it
 const WITHOUT_HYDROGEN = Symbol.(split("""
-    allanite anthophyllite bohmite cancrinite chabazite chloritoid clinoptilolite clintonite glaucophane
-    grunerite heulandite humite illite kainite kaolinite laumontite lepidolite magnesiohastingsite mordenite muscovite natron nontronite
-    nosean palygorskite polyhalite pumpellyite pyrophyllite richterite sepiolite stilbite vermiculite wairakite
-    whitlockite"""))
+    allanite anthophyllite brewsterite cancrinite carpholite chabazite chloritoid clinoptilolite deerite glaucophane
+    grunerite heulandite humite hydroxylherderite illite kainite lepidolite liddicoatite magnesiohastingsite mordenite
+    nahcolite natron nontronite nosean palygorskite phillipsite pollucite polyhalite pyrophyllite richterite scorzalite
+    sepiolite stilbite vermiculite wairakite whitlockite"""))
 
 """
     minerals(; hydrogen = false) -> Vector{Symbol}
 
-Return the names of the 419 minerals that come with the package, for [`Crystal(name)`](@ref Crystal(::Symbol)): common minerals of rocks, soils and ores, of meteorites, and of the deep Earth. Each was measured on a sample close to the ideal composition, or to that of the natural mineral where that is a mixture.
+Return the names of the 467 minerals that come with the package, for [`Crystal(name)`](@ref Crystal(::Symbol)): common minerals of rocks, soils and ores, of pegmatites and meteorites, and of the deep Earth. Each was measured on a sample close to the ideal composition, or to that of the natural mineral where that is a mixture.
 
-Most were measured near room temperature and pressure, the forms only found at other conditions as follows; see [`temperature`](@ref) and [`pressure`](@ref).
+Most were measured near room temperature and pressure, the others as follows; see [`temperature`](@ref) and [`pressure`](@ref).
 
 | Name | Conditions |
 |:-----|:-----------|
+| `:kaolinite` | 1.5 K |
+| `:gismondine` | 15 K |
 | `:ice` | 100 K |
+| `:hexahydrite` | 120 K |
 | `:quartz_beta` | 891 K |
 | `:cristobalite_beta` | 494 K |
 | `:iron_fcc` (taenite without its nickel) | 1189 K |
 | `:iron_hcp` | 61 GPa |
 | `:post_perovskite` (MgSiO₃) | 116 GPa |
 
-The papers of 33 hydrous minerals, kaolinite among them, do not say where the hydrogen is (or most of it, for palygorskite), so it is missing from the composition and the density of these (up to 7 % for natron, mostly under 3 %). `hydrogen = true` leaves them out.
+The papers of 36 hydrous minerals, pyrophyllite among them, do not say where the hydrogen is (or most of it, for palygorskite), so it is missing from the composition and the density of these (up to 7 % for natron, mostly under 3 %). `hydrogen = true` leaves them out.
 
 The cell of `:davemaoite` (cubic CaSiO₃) is measured, but not its atoms, which symmetry holds in place.
 
