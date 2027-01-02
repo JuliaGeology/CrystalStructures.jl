@@ -17,7 +17,7 @@ export Slab, area, terminations, Aggregate, Clash, clashes, voronoi, Tiling
 export minerals
 export FileFormat, CIF, POSCAR, XYZ, read_crystal, parse_crystal, write_crystal, CIFBlock, read_cif, parse_cif
 export ContactRule, RadiusRule, DistanceRule, Contact, contacts, Drawing, Polyhedron, drawing, crystalplot, crystalplot!
-export Valence, valences, valence_misfit, bond_valence
+export Valence, valences, valence_misfit, bond_valence, add_hydrogen
 
 include("elements.jl")
 include("types.jl")
@@ -34,6 +34,7 @@ include("formats.jl")
 include("xyz.jl")
 include("drawing.jl")
 include("valence.jl")
+include("hydrogen.jl")
 include("tiling.jl")
 include("spacegroup.jl")
 include("library.jl")

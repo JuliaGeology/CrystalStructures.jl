@@ -40,7 +40,7 @@ Most were measured near room temperature and pressure, the others as follows; se
 | `:iron_hcp` | 61 GPa |
 | `:post_perovskite` (MgSiO₃) | 116 GPa |
 
-The papers of 36 hydrous minerals, pyrophyllite among them, do not say where the hydrogen is (or most of it, for palygorskite), so it is missing from the composition and the density of these (up to 7 % for natron, mostly under 3 %). `hydrogen = true` leaves them out.
+The papers of 36 hydrous minerals, pyrophyllite among them, do not say where the hydrogen is (or most of it, for palygorskite), so it is missing from the composition and the density of these (up to 7 % for natron, mostly under 3 %). `hydrogen = true` leaves them out, and [`add_hydrogen`](@ref) works out where it should be.
 
 The cell of `:davemaoite` (cubic CaSiO₃) is measured, but not its atoms, which symmetry holds in place.
 

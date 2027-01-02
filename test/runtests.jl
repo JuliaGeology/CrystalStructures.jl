@@ -482,6 +482,39 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         @test all(isapprox.(t, (5.290, 9.173, 9.460, 90.46, 98.68, 90.09); atol=1e-3))
     end
 
+    @testset "hydrogen" begin
+        bare(c) = Crystal(c; sites=filter(!CrystalStructures.ishydrogen, c.sites))
+        # the vectors from an oxygen to its hydrogens
+        function arms(c, o)
+            d = [h.position - o.position for h in c.sites if CrystalStructures.ishydrogen(h)]
+            filter(x -> norm(x) < 1.3, [c.lattice * (x - round.(x)) for x in d])
+        end
+        # taken away and put back: on the right oxygens, in about the right direction, with the symmetry
+        for (name, off) in (:brucite => 1, :portlandite => 1, :diaspore => 5, :muscovite => 12, :kaolinite => 12, :lawsonite => 10, :euclase => 15, :gypsum => 25, :bischofite => 10)
+            c = Crystal(name)
+            h = add_hydrogen(bare(c))
+            @test all(o -> length(arms(h, o)) == length(arms(c, o)), filter(s -> symbol(main_species(s)) == "O", c.sites))
+            @test composition(h) == composition(c) && length(symmetry(h)) == length(symmetry(c))
+            @test all(bare(c).sites) do o
+                a, b = arms(h, o), arms(c, o)
+                all(x -> minimum(acosd(clamp(dot(x, y) / norm(x) / norm(y), -1, 1)) for y in b) < off, a)
+            end
+            @test all(o -> all(x -> norm(x) ≈ 0.97, arms(h, o)), bare(c).sites) && occursin("calculation", h.reference)
+        end
+        # minerals whose hydrogen nobody placed
+        for (name, n) in (:pyrophyllite => 4, :carpholite => 32, :hydroxylherderite => 4, :nahcolite => 4)
+            h = add_hydrogen(Crystal(name))
+            @test count(CrystalStructures.ishydrogen, h.sites) == n && valence_misfit(h) ≈ valence_misfit(Crystal(name))
+        end
+        g = bare(Crystal(:gypsum))
+        several = CrystalStructures.hydrogen_arrangements(g, 3)
+        @test 1 <= length(several) <= 3 && several[1] == add_hydrogen(g)
+        @test count(CrystalStructures.ishydrogen, add_hydrogen(g; count=8).sites) == 8
+        @test add_hydrogen(bare(Crystal(:forsterite))) == Crystal(:forsterite)
+        @test_throws ArgumentError add_hydrogen(Crystal(:gypsum))
+        @test_throws ArgumentError add_hydrogen(Crystal(:heulandite))
+    end
+
     @testset "solid solutions" begin
         near(a, b, tolerance) = all(isapprox.(cell_parameters(a), cell_parameters(b); rtol=tolerance))
         amount(c, e) = sum(q.occupancy for s in c.sites for q in s.species if symbol(q) == e; init=0.0)

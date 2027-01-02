@@ -39,6 +39,7 @@ symmetrize(c)                           # the atoms and the cell moved onto that
 orbits(c)                               # the sites sorted into sets that symmetry makes equal
 displacements(c)                        # how far the atoms stray from their sites by the motion of heat, ⟨uᵢ uⱼ⟩ in Å²
 valences(c), valence_misfit(c)          # bond-valence sums of the cations in oxides, and how far they are from the charges
+add_hydrogen(Crystal(:pyrophyllite))    # the hydrogen that X-rays did not see, where its oxygens and charges say it should be
 ```
 
 #### Transformations of an existing crystal

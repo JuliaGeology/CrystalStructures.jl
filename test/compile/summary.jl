@@ -45,6 +45,7 @@ function (@main)(args::Vector{String})
     println(Core.stdout, length(symmetry(SpaceGroup("P b n m"))))
     println(Core.stdout, length(valences(c)))
     println(Core.stdout, valence_misfit(c))
+    println(Core.stdout, length(add_hydrogen(c).sites))
     write_crystal(Core.stdout, x, XYZ())
     write_crystal(Core.stdout, c, CIF())
     return 0
