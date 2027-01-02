@@ -1,14 +1,19 @@
 # Temperature (K) and pressure (GPa) of the measurement for files of the library that say so only in the title of the paper
 aragonite	300	
+benitoite		0.0001
+bromellite		0.0001
 cerussite	300	
 chalcopyrite	300	
 enstatite		0.0001
+eskolaite		0.0001
 hematite		0.0001
 ice	100	
 kalsilite	298	
-laumontite		0.0001
+karelianite		0.0001
+realgar		0.0001
 ringwoodite	303	
 siderite		0.02
 thomsonite	295.5	
 wadsleyite	297	
 witherite	300	
+xifengite		0.0001
