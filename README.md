@@ -29,7 +29,7 @@ plot(c)                                 # a simpler picture
 #### Properties of an existing crystal
 ```julia
 reference(c), doi(c)                    # the paper that the structure is from
-temperature(c), pressure(c)             # of the measurement: 293 K, and NaN GPa since the file does not say
+temperature(c), pressure(c)             # of the measurement: 293 K, and 1e5 Pa (1 bar), taken where a file does not say
 density(c)                              # 3576.8 kg/m³
 spacing(c, Plane(1, 1, 1))              # 4.668 Å
 equivalents(c, Plane(1, 1, 1))          # the four octahedral planes

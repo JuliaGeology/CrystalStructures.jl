@@ -13,23 +13,27 @@
 # proper attribution is given to the journal article from which the
 # data were obtained.
 #
-data_9012243
+data_9011997
 loop_
 _publ_author_name
-'Fayos, J.'
+'Hom, T.'
+'Kiszenick, W.'
+'Post, B.'
 _publ_section_title
 ;
- Possible 3D carbon structures as progressive intermediates in graphite
- to diamond phase transition
- Note: mathematical model, phase: diamond(cub)
+ Accurate lattice constants from multiple reflection mesurements II.
+ lattice constants of germanium, silicon and diamond
+ Sample: at T = 25 C
 ;
-_journal_name_full               'Journal of Solid State Chemistry'
-_journal_page_first              278
-_journal_page_last               285
-_journal_paper_doi               10.1006/jssc.1999.8448
-_journal_volume                  148
-_journal_year                    1999
+_journal_name_full               'Journal of Applied Crystallography'
+_journal_page_first              457
+_journal_page_last               458
+_journal_paper_doi               10.1107/S0021889875010965
+_journal_volume                  8
+_journal_year                    1975
+_chemical_compound_source        unknown
 _chemical_formula_sum            C
+_chemical_name_common            Diamond
 _chemical_name_mineral           Diamond
 _space_group_IT_number           227
 _symmetry_space_group_name_Hall  'F 4d 2 3 -1d'
@@ -37,16 +41,16 @@ _symmetry_space_group_name_H-M   'F d -3 m :1'
 _cell_angle_alpha                90
 _cell_angle_beta                 90
 _cell_angle_gamma                90
-_cell_length_a                   3.567
-_cell_length_b                   3.567
-_cell_length_c                   3.567
 _cell_formula_units_Z            8
-_cell_volume                     45.385
-_database_code_amcsd             0013991
+_cell_length_a                   3.566986(15)
+_cell_length_b                   3.566986(15)
+_cell_length_c                   3.566986(15)
+_cell_volume                     45.3842(3)
+_database_code_amcsd             0012842
+_diffrn_ambient_temperature      298.15
 _exptl_crystal_density_diffrn    3.516
-_cod_original_sg_symbol_H-M      'F d -3 m'
-_cod_struct_determination_method theoretical
-_cod_database_code               9012243
+_cod_original_sg_symbol_H-M      'F d 3 m'
+_cod_database_code               9011997
 loop_
 _space_group_symop_operation_xyz
 x,y,z
@@ -248,7 +252,26 @@ _atom_site_fract_y
 _atom_site_fract_z
 C 0.00000 0.00000 0.00000
 loop_
+_cod_entry_issue_id
+_cod_entry_issue_origin
+_cod_entry_issue_severity
+_cod_entry_issue_description
+_cod_entry_issue_author
+_cod_entry_issue_date
+1 original note
+;A previously mistyped unit cell parameter c was was corrected from:
+ _cell_length_c                   3.55986
+to
+ _cell_length_c                   3.566986
+
+The crystal volume and diffraction density values were recalculated.
+
+The new value was confirmed by looking into the original publication
+and the current AMCSD entry 0012842.
+;
+'Saulius Gra\<zulis' 2026-09-29
+loop_
 _cod_related_entry_id
 _cod_related_entry_database
 _cod_related_entry_code
-1 AMCSD 0013991
+1 AMCSD 0012842

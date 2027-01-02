@@ -123,7 +123,7 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         end
         @test Crystal(:halite).doi == "10.2138/am-2004-0124" && Crystal(:quartz).doi == "10.3749/canmin.46.5.1501"
         # forms that exist only when hot or squeezed
-        @test temperature(Crystal(:iron_fcc)) == 1189 && pressure(Crystal(:iron_hcp)) ≈ 61 && pressure(Crystal(:post_perovskite)) ≈ 116
+        @test temperature(Crystal(:iron_fcc)) == 1189 && pressure(Crystal(:iron_hcp)) ≈ 61e9 && pressure(Crystal(:post_perovskite)) ≈ 116e9
         @test density(Crystal(:iron_hcp)) > density(Crystal(:iron)) > density(Crystal(:iron_fcc))
         @test_throws ArgumentError Crystal(:unobtainium)
         @test CrystalStructures.url(COD(9000107)) == "https://www.crystallography.net/cod/9000107.cif"
@@ -404,10 +404,13 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
 
     @testset "displacements, temperature and pressure" begin
         c = Crystal(:periclase)
-        @test temperature(c) == 297.15 && pressure(c) == 1e-4 && all(d -> d ≈ 0.00431I || d ≈ 0.00469I, displacements(c))
-        @test occursin("measured at 297.15 K and 0.0001 GPa", sprint(show, MIME"text/plain"(), c))
-        @test temperature(Crystal(:ice)) == 100 && isnan(pressure(Crystal(:ice))) && pressure(Crystal(:siderite)) == 0.02          # given in the title only
-        @test isnan(temperature(Crystal(:quartz))) && Crystal(:quartz) == Crystal(:quartz)
+        @test temperature(c) == 297.15 && pressure(c) == 1e5 && all(d -> d ≈ 0.00431I || d ≈ 0.00469I, displacements(c))
+        @test occursin("at 297.15 K and 100000.0 Pa", sprint(show, MIME"text/plain"(), c))
+        @test temperature(Crystal(:ice)) == 100 && pressure(Crystal(:ice)) == 1e5 && pressure(Crystal(:siderite)) == 2e7          # given in the title only
+        # room conditions where a file does not say, but not for two that are known to be colder
+        @test temperature(Crystal(:quartz)) == 293.15 && pressure(Crystal(:quartz)) == 1e5
+        @test temperature(Crystal(:ikaite)) == 248.15 && temperature(Crystal(:hydrohalite)) == 105
+        @test all(n -> temperature(Crystal(n)) >= 0 && pressure(Crystal(n)) >= 0, minerals())
         @test all(iszero, displacements(Crystal(:halite)))
         # quartz: the tensor of Si along a, by hand
         q = Crystal(:quartz)
@@ -437,20 +440,20 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         fo, fa = Crystal(:forsterite), Crystal(:fayalite)
         mix = Crystal(fo + fa)
         @test tr(displacements(mix)[1]) ≈ (tr(displacements(fo)[1]) + tr(displacements(fa)[1])) / 2 rtol=0.02
-        @test isnan(temperature(mix)) && temperature(Crystal(fo + fo)) == temperature(fo)
+        @test temperature(fo) != temperature(fa) && isnan(temperature(mix)) && temperature(Crystal(fo + fo)) == temperature(fo)
         @test all(iszero, displacements(Crystal(Crystal(:halite) + Crystal(:sylvite))))
         @test displacements(rand(Xoshiro(1), mix))[1] ≈ displacements(mix)[1]
         s = Crystal(Slab(q, Plane(0, 0, 1), 10))
         @test all(d -> any(e -> isapprox(tr(d), tr(e)), displacements(q)), displacements(s))
         t = Tiling([q], [1, 1])
-        @test displacements(t)[1:9] ≈ displacements(q) && isnan(temperature(t)) && temperature(Tiling([Crystal(:periclase)], [1, 1])) == 297.15
+        @test displacements(t)[1:9] ≈ displacements(q) && temperature(t) == temperature(q) && temperature(Tiling([Crystal(:periclase)], [1, 1])) == 297.15
         # B in place of U, the mean where a tensor cannot be, and rows without a value
         text(rows) = "data_x\n_cell_length_a 4\n_cell_length_b 5\n_cell_length_c 6\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n_cell_measurement_temperature '293(2) K'\n_cell_measurement_pressure 101.3(1)\nloop_\n_symmetry_equiv_pos_as_xyz\nx,y,z\n" * rows
         atoms = "loop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_B_iso_or_equiv\nSi1 0 0 0 0.8(1)\nO1 .5 .5 .5 ?\nO2 .5 0 .5 0.4\n"
         tensors = "loop_\n_atom_site_aniso_label\n_atom_site_aniso_B_11\n_atom_site_aniso_B_22\n_atom_site_aniso_B_33\n_atom_site_aniso_B_12\n_atom_site_aniso_B_13\n_atom_site_aniso_B_23\nSi1 1 2 3 0 0 0\nO1 -1 2 2 0 0 0\nO2 1 1 1 2 0 0\n"
         x = parse_crystal(text(atoms * tensors))
         @test 8 * π^2 * displacements(x) ≈ [Diagonal([1.0, 2, 3]), Diagonal([1.0, 1, 1]), Diagonal([0.4, 0.4, 0.4])]
-        @test temperature(x) == 293 && isnan(temperature(parse_crystal(replace(text(atoms), "293(2) K" => "room")))) && pressure(x) ≈ 1.013e-4
+        @test temperature(x) == 293 && temperature(parse_crystal(replace(text(atoms), "293(2) K" => "room"))) == 293.15 && pressure(x) ≈ 1.013e5
         @test 8 * π^2 * displacements(parse_crystal(text(atoms))) ≈ [0.8I(3), 0I(3), 0.4I(3)]
         @test iszero(displacements(parse_crystal(text(replace(atoms, "0.8(1)" => "fixed"))))[1])
         @test temperature(parse_crystal(replace(text(atoms), "_cell_measurement_temperature" => "_diffrn_ambient_temperature ?\n_cell_measurement_temperature"))) == 293
@@ -474,7 +477,7 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         @test Set(round.(Int, [x.charge for x in valences(m)])) ⊆ Set((2, 3))
         @test isnan(valence_misfit(Crystal(:halite))) && isempty(valences(Crystal(:gold)))          # no oxygen
         # the library: those without partly filled sites, and not squeezed; a few are known to be rough or stretched
-        full = [n for n in Symbol.(MINERALS) if all(s -> sum(q.occupancy for q in s.species) > 0.98, sites(Crystal(n))) && !(pressure(Crystal(n)) > 1)]
+        full = [n for n in Symbol.(MINERALS) if all(s -> sum(q.occupancy for q in s.species) > 0.98, sites(Crystal(n))) && !(pressure(Crystal(n)) > 1e9)]
         x = [valence_misfit(Crystal(n)) for n in full]
         @test all(y -> isnan(y) || y < 0.5, x) && sort(filter(!isnan, x))[end ÷ 2] < 0.12
         @test all(n -> valence_misfit(Crystal(n)) < 0.16, (:talc, :anthophyllite, :kalsilite, :alunite, :muscovite, :albite, :calcite, :forsterite))
@@ -664,7 +667,7 @@ elements(formula) = Dict(String(m[1]) => isempty(m[2]) ? 1.0 : parse(Float64, m[
         layer, ball = Slab(p, Plane(0, 0, 1), 10), p ∩ Ball(6)
         for x in (p, layer, ball, ball ∪ (ball + [20, 0, 0]), Tiling([p], [1, 1]))
             @test volume(2I * x) ≈ 8volume(x) && natoms(2I * x) == natoms(x) && natoms(x - [0.1, 0.2, 0.3] + [0.1, 0.2, 0.3]) == natoms(x)
-            @test temperature(x) == 297.15 && pressure(x) == 1e-4
+            @test temperature(x) == 297.15 && pressure(x) == 1e5
         end
         @test spacing.(p, [Plane(1, 0, 0), Plane(2, 0, 0)]) ≈ [1, 1 / 2] * spacing(p, Plane(1, 0, 0))
         for (name, p) in ((:quartz, Plane(1, 0, 1)), (:calcite, Plane(1, 0, 4)), (:albite, Plane(0, 1, 0)), (:spinel, Plane(1, 1, 1)), (:halite, Plane(1, 0, 0)), (:forsterite, Plane(3, -2, 5)))

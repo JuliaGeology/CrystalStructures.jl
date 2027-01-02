@@ -7,6 +7,7 @@ const MINERALS = sort!([Symbol(f[1:end-4]) for f in readdir(LIBRARY_FOLDER) if e
 # the doi of papers whose files do not give one
 const LIBRARY_DOI = Dict{Symbol, String}(Symbol(w[1]) => String(w[2]) for w in split.(filter(l -> !startswith(l, '#'), readlines(joinpath(LIBRARY_FOLDER, "doi.tsv"))), '\t'))
 
+# the conditions of the measurement where the files do not give them: `NaN` leaves what the file says
 function read_condition(line)
     name, temperature, pressure = split(line, '\t')
     number(s) = isempty(s) ? NaN : parse(Float64, s)
@@ -26,19 +27,21 @@ const WITHOUT_HYDROGEN = Symbol.(split("""
 
 Return the names of the 467 minerals that come with the package, for [`Crystal(name)`](@ref Crystal(::Symbol)): common minerals of rocks, soils and ores, of pegmatites and meteorites, and of the deep Earth. Each was measured on a sample close to the ideal composition, or to that of the natural mineral where that is a mixture.
 
-Most were measured near room temperature and pressure, the others as follows; see [`temperature`](@ref) and [`pressure`](@ref).
+Most were measured near room temperature and pressure, and are taken to be at 293.15 K and 1e5 Pa (1 bar) where the paper is not known to say more. The others are as follows; see [`temperature`](@ref) and [`pressure`](@ref).
 
 | Name | Conditions |
 |:-----|:-----------|
 | `:kaolinite` | 1.5 K |
 | `:gismondine` | 15 K |
 | `:ice` | 100 K |
+| `:hydrohalite` | 105 K |
 | `:hexahydrite` | 120 K |
+| `:ikaite` | 248 K |
 | `:quartz_beta` | 891 K |
 | `:cristobalite_beta` | 494 K |
 | `:iron_fcc` (taenite without its nickel) | 1189 K |
-| `:iron_hcp` | 61 GPa |
-| `:post_perovskite` (MgSiO₃) | 116 GPa |
+| `:iron_hcp` | 6.1e10 Pa |
+| `:post_perovskite` (MgSiO₃) | 1.16e11 Pa |
 
 The papers of 36 hydrous minerals, pyrophyllite among them, do not say where the hydrogen is (or most of it, for palygorskite), so it is missing from the composition and the density of these (up to 7 % for natron, mostly under 3 %). `hydrogen = true` leaves them out, and [`add_hydrogen`](@ref) works out where it should be.
 
@@ -58,7 +61,7 @@ function Crystal(name::Symbol)
     c = read_crystal(joinpath(LIBRARY_FOLDER, string(name, ".cif")), CIF())
     paper = isempty(c.doi) ? get(LIBRARY_DOI, name, "") : c.doi
     t, p = get(LIBRARY_CONDITIONS, name, (NaN, NaN))
-    Crystal(c; name=uppercasefirst(string(name)), doi=paper, temperature=isnan(c.temperature) ? t : c.temperature, pressure=isnan(c.pressure) ? p : c.pressure)
+    Crystal(c; name=uppercasefirst(string(name)), doi=paper, temperature=isnan(t) ? c.temperature : t, pressure=isnan(p) ? c.pressure : p)
 end
 
 # An entry of the Crystallography Open Database, which `ext/DownloadsExt.jl` can fetch. Neither exported nor documented on purpose, to avoid encouraging anyone to load its servers by accident.

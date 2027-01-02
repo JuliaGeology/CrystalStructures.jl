@@ -278,14 +278,18 @@ function firstof(b::CIFBlock, names)
     String[]
 end
 
-# The first number that one of these items has, or `NaN` if none has one.
-function condition(b::CIFBlock, names)
+# What a file that does not say otherwise was measured at
+const ROOM_TEMPERATURE = 293.15   # K
+const AIR_PRESSURE = 1e5          # Pa
+
+# The first number that one of these items has, or `default` if none has one.
+function condition(b::CIFBlock, names, default)
     for n in names
         haskey(b, n) && !isempty(b[n]) || continue
         x = maybe_number(b[n][1])
         isnan(x) || return x
     end
-    NaN
+    default
 end
 
 # How far the atom in the row `i` strays, in fractional coordinates of the lattice `A`; zero if the
@@ -383,8 +387,8 @@ function Crystal(b::CIFBlock)
         isempty(name) || isunknown(name[1]) ? b.name : name[1], A, sites, symmetry;
         reference=citation(b),
         doi=isempty(paper) || isunknown(paper[1]) ? "" : paper[1],
-        temperature=condition(b, ("_diffrn_ambient_temperature", "_cell_measurement_temperature")),
-        pressure=condition(b, ("_diffrn_ambient_pressure", "_cell_measurement_pressure")) / 1e6,          # from kPa
+        temperature=condition(b, ("_diffrn_ambient_temperature", "_cell_measurement_temperature"), ROOM_TEMPERATURE),
+        pressure=condition(b, ("_diffrn_ambient_pressure", "_cell_measurement_pressure"), AIR_PRESSURE / 1000) * 1000,          # from kPa
     )
 end
 
@@ -525,7 +529,7 @@ function write_crystal(io::IO, crystal::Crystal, ::CIF)
         print(io, item, ' ', number(x), '\n')
     end
     isnan(c.temperature) || print(io, "_diffrn_ambient_temperature ", c.temperature, '\n')
-    isnan(c.pressure) || print(io, "_diffrn_ambient_pressure ", number(1e6 * c.pressure), '\n')          # kPa
+    isnan(c.pressure) || print(io, "_diffrn_ambient_pressure ", number(c.pressure / 1000), '\n')          # kPa
     print_group(io, c)
     print(io, "loop_\n_space_group_symop_operation_xyz\n")
     for op in symmetry(c)

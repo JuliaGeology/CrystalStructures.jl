@@ -1,19 +1,22 @@
-# Temperature (K) and pressure (GPa) of the measurement for files of the library that say so only in the title of the paper
+# Temperature (K) and pressure (Pa) of the measurement for files of the library that do not say so, or only in the title of the paper
+# ikaite: abstract of the paper (-25 C); hydrohalite: Handbook of Mineralogy, which gives the cell of the file
 aragonite	300	
-benitoite		0.0001
-bromellite		0.0001
+benitoite		1e5
+bromellite		1e5
 cerussite	300	
 chalcopyrite	300	
-enstatite		0.0001
-eskolaite		0.0001
-hematite		0.0001
+enstatite		1e5
+eskolaite		1e5
+hematite		1e5
+hydrohalite	105	
 ice	100	
+ikaite	248.15	
 kalsilite	298	
-karelianite		0.0001
-realgar		0.0001
+karelianite		1e5
+realgar		1e5
 ringwoodite	303	
-siderite		0.02
+siderite		2e7
 thomsonite	295.5	
 wadsleyite	297	
 witherite	300	
-xifengite		0.0001
+xifengite		1e5

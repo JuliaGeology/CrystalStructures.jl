@@ -168,14 +168,14 @@ doi(c::AbstractCrystal) = c.doi
 """
     temperature(structure) -> Float64
 
-Return the temperature (K) at which a structure was measured; `NaN` if it is not known, or not the same for all parts of it.
+Return the temperature (K) at which a structure was measured. One read from a file that does not say is taken to be at 293.15 K. `NaN` if it is not known, as for a crystal built by hand, or not the same for all parts of it.
 """
 temperature(c::AbstractCrystal) = c.temperature
 
 """
     pressure(structure) -> Float64
 
-Return the pressure (GPa) at which a structure was measured; `NaN` if it is not known, or not the same for all parts of it. The air is 0.0001 GPa, which many papers give as 0.
+Return the pressure (Pa) at which a structure was measured. One read from a file that does not say is taken to be at 1 bar, 1e5 Pa. `NaN` if it is not known, as for a crystal built by hand, or not the same for all parts of it. That is the pressure of the air, which many papers give as 0.
 """
 pressure(c::AbstractCrystal) = c.pressure
 
@@ -192,7 +192,7 @@ displacements(c::AbstractCrystal) = [lattice(c) * s.displacement * lattice(c)' f
 
 The structure of a crystal. The columns of `lattice` are the axes a, b, c (Å) in Cartesian coordinates, `sites` are all sites of the cell and `symmetry` all its symmetry operations.
 
-`reference` and `doi` say which paper the structure is from. Files give them, and they stay with the crystal when it is changed (the second form: a copy with some fields replaced), written or converted. Please cite that paper when you use the structure. `temperature` (K) and `pressure` (GPa) are those of the measurement and stay with it in the same way.
+`reference` and `doi` say which paper the structure is from. Files give them, and they stay with the crystal when it is changed (the second form: a copy with some fields replaced), written or converted. Please cite that paper when you use the structure. `temperature` (K) and `pressure` (Pa) are those of the measurement and stay with it in the same way.
 
 Structures read from files have y parallel to b and x to a* (the normal of (100)), so that z is in the plane of b and c. In a cell with right angles x, y, z are a, b, c.
 """
@@ -236,10 +236,10 @@ function Base.show(io::IO, ::MIME"text/plain", c::Crystal)
     show(io, c)
     a, b, d, α, β, γ = round.(cell_parameters(c); digits=4)
     print(io, "\n  a, b, c  ", a, ", ", b, ", ", d, " Å\n  α, β, γ  ", α, ", ", β, ", ", γ, "°\n  ", length(c.sites), " sites, ", length(c.symmetry), " symmetry operations")
-    isnan(c.temperature) && isnan(c.pressure) || print(io, "\n  measured at ")
+    isnan(c.temperature) && isnan(c.pressure) || print(io, "\n  at ")
     isnan(c.temperature) || print(io, c.temperature, " K")
     isnan(c.temperature) || isnan(c.pressure) || print(io, " and ")
-    isnan(c.pressure) || print(io, c.pressure, " GPa")
+    isnan(c.pressure) || print(io, c.pressure, " Pa")
     isempty(c.reference) || print(io, "\n  ", c.reference)
     isempty(c.doi) || print(io, "\n  https://doi.org/", c.doi)
 end
